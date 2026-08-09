@@ -21,6 +21,14 @@ public class Cuenta {
         this.moneda = moneda;
     }
 
+    public Cuenta(String id,BigDecimal saldoDisponible,BigDecimal saldoReservado,BigDecimal saldoTotal,String moneda) {
+        this.id = id;
+        this.saldoDisponible = saldoDisponible;
+        this.saldoReservado = saldoReservado;
+        this.saldoTotal = saldoTotal;
+        this.moneda = moneda;
+    }
+
     public void reservarFondos(BigDecimal monto) {
         if (saldoDisponible.compareTo(monto) < 0) {
             throw new FondosInsuficientesException();
@@ -61,5 +69,13 @@ public class Cuenta {
 
     public BigDecimal getSaldoTotal() {
         return saldoTotal;
+    }
+
+    public String getId() {
+        return id;
+    }
+
+    public String getMoneda() {
+        return moneda;
     }
 }
