@@ -30,6 +30,9 @@ public class Reserva {
     }
 
     public void compensar(){
+        if (estado!= EstadoReserva.RESERVADA) {
+            throw new EstadoReservaInvalidoException("Solo se puede compensar una reserva activa");
+        }
         estado = EstadoReserva.COMPENSADA;
     }
 
