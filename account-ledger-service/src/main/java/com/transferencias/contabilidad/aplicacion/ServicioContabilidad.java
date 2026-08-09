@@ -9,6 +9,7 @@ import com.transferencias.contabilidad.dominio.modelo.Cuenta;
 import com.transferencias.contabilidad.dominio.modelo.Reserva;
 import com.transferencias.contabilidad.dominio.repositorios.RepositorioCuenta;
 import com.transferencias.contabilidad.dominio.repositorios.RepositorioReserva;
+import io.smallrye.mutiny.Uni;
 
 public class ServicioContabilidad {
     private final RepositorioCuenta repositorioCuenta;
@@ -19,41 +20,44 @@ public class ServicioContabilidad {
         this.repositorioReserva = repositorioReserva;
     }
 
-    public void reservarFondos(String idTransaccion, String cuentaOrigen, String cuentaDestino, BigDecimal monto){
-        Cuenta cuenta =repositorioCuenta.buscarPorId(cuentaOrigen).orElseThrow(() -> new CuentaNoEncontradaException(cuentaOrigen));
-        cuenta.reservarFondos(monto);
-        Reserva reserva = new Reserva(UUID.randomUUID().toString(), idTransaccion, cuentaOrigen, cuentaDestino, monto);
-        repositorioCuenta.guardar(cuenta);
-        repositorioReserva.guardar(reserva);
+    public Uni<Void> reservarFondos(String idTransaccion, String cuentaOrigen, String cuentaDestino, BigDecimal monto){
+        return buscarCuenta(cuentaOrigen).onItem().transformToUni(cuenta -> {
+            cuenta.reservarFondos(monto);
+            Reserva reserva = new Reserva(UUID.randomUUID().toString(), idTransaccion, cuentaOrigen, cuentaDestino, monto);
+
+            return repositorioCuenta.guardar(cuenta).chain(() -> repositorioReserva.guardar(reserva));
+        });
     }
 
-    public void confirmarTransaccion(String idTransaccion){
-        Reserva reserva = repositorioReserva.buscarPorIdTransaccion(idTransaccion)
-            .orElseThrow(() -> new ReservaNoEncontradaException(idTransaccion));
+    public Uni<Void> confirmarTransaccion(String idTransaccion){
+        return buscarReserva(idTransaccion).onItem().transformToUni(reserva -> buscarCuenta(reserva.getCuentaOrigen())
+            .onItem().transformToUni(origen -> buscarCuenta(reserva.getCuentaDestino()).onItem().transformToUni(destino -> {
+                origen.confirmarFondos(reserva.getMonto());
+                destino.agregarFondos(reserva.getMonto());
+                reserva.confirmar();
 
-        Cuenta origen = repositorioCuenta.buscarPorId(reserva.getCuentaOrigen())
-            .orElseThrow(() -> new CuentaNoEncontradaException(reserva.getCuentaOrigen()));
-        Cuenta destino = repositorioCuenta.buscarPorId(reserva.getCuentaDestino())
-            .orElseThrow(() -> new CuentaNoEncontradaException(reserva.getCuentaDestino()));
-
-        origen.confirmarFondos(reserva.getMonto());
-        destino.agregarFondos(reserva.getMonto());
-        reserva.confirmar();
-
-        repositorioCuenta.guardar(origen);
-        repositorioCuenta.guardar(destino);
-        repositorioReserva.guardar(reserva);
+                return repositorioCuenta.guardar(origen).chain(() -> repositorioCuenta.guardar(destino))
+                    .chain(() -> repositorioReserva.guardar(reserva));
+            })));
     }
 
-    public void compensarTransaccion(String idTransaccion){
-        Reserva reserva= repositorioReserva.buscarPorIdTransaccion(idTransaccion)
-            .orElseThrow(() -> new ReservaNoEncontradaException(idTransaccion));
-        Cuenta origen =repositorioCuenta.buscarPorId(reserva.getCuentaOrigen()).orElseThrow();
+    public Uni<Void> compensarTransaccion(String idTransaccion){
+        return buscarReserva(idTransaccion).onItem().transformToUni(reserva ->
+            buscarCuenta(reserva.getCuentaOrigen()).onItem().transformToUni(origen -> {
+                origen.liberarFondos(reserva.getMonto());
+                reserva.compensar();
 
-        origen.liberarFondos(reserva.getMonto());
-        reserva.compensar();
+                return repositorioCuenta.guardar(origen).chain(() -> repositorioReserva.guardar(reserva));
+            }));
+    }
 
-        repositorioCuenta.guardar(origen);
-        repositorioReserva.guardar(reserva);
+    private Uni<Cuenta> buscarCuenta(String idCuenta){
+        return repositorioCuenta.buscarPorId(idCuenta).onItem().transform(resultado ->
+            resultado.orElseThrow(() -> new CuentaNoEncontradaException(idCuenta)));
+    }
+
+    private Uni<Reserva> buscarReserva(String idTransaccion){
+        return repositorioReserva.buscarPorIdTransaccion(idTransaccion).onItem().transform(resultado ->
+            resultado.orElseThrow(() -> new ReservaNoEncontradaException(idTransaccion)));
     }
 }

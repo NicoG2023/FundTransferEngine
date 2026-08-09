@@ -3,8 +3,10 @@ package com.transferencias.contabilidad.dominio.repositorios;
 import java.util.Optional;
 import com.transferencias.contabilidad.dominio.modelo.Reserva;
 
-public interface RepositorioReserva {
-    Optional<Reserva> buscarPorIdTransaccion(String idTransaccion);
+import io.smallrye.mutiny.Uni;
 
-    void guardar(Reserva reserva);
+public interface RepositorioReserva {
+    Uni<Optional<Reserva>> buscarPorIdTransaccion(String idTransaccion);
+
+    Uni<Void> guardar(Reserva reserva);
 }

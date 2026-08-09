@@ -2,9 +2,10 @@ package com.transferencias.contabilidad.dominio.repositorios;
 
 import java.util.Optional;
 import com.transferencias.contabilidad.dominio.modelo.Cuenta;
+import io.smallrye.mutiny.Uni;
 
 public interface RepositorioCuenta {
-    Optional<Cuenta> buscarPorId(String id);
+    Uni<Optional<Cuenta>> buscarPorId(String id);
 
-    void guardar(Cuenta cuenta);
+    Uni<Void> guardar(Cuenta cuenta);
 }

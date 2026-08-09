@@ -13,6 +13,7 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.never;
+import io.smallrye.mutiny.Uni;
 
 import com.transferencias.contabilidad.dominio.excepciones.CuentaNoEncontradaException;
 import com.transferencias.contabilidad.dominio.excepciones.FondosInsuficientesException;
@@ -36,16 +37,19 @@ class ServicioContabilidadTest {
     void preparar() {
         MockitoAnnotations.openMocks(this);
 
-        servicio = new ServicioContabilidad(repositorioCuenta, repositorioReserva);
+        servicio = new ServicioContabilidad(repositorioCuenta,repositorioReserva);
+
+        when(repositorioCuenta.guardar(any(Cuenta.class))).thenReturn(Uni.createFrom().voidItem());
+        when(repositorioReserva.guardar(any(Reserva.class))).thenReturn(Uni.createFrom().voidItem());
     }
 
     @Test
     void deberiaReservarFondosYCrearReserva() {
         Cuenta cuentaOrigen = new Cuenta("ACC-100", new BigDecimal("1000.00"), "COP");
 
-        when(repositorioCuenta.buscarPorId("ACC-100")).thenReturn(Optional.of(cuentaOrigen));
+        when(repositorioCuenta.buscarPorId("ACC-100")).thenReturn(Uni.createFrom().item(Optional.of(cuentaOrigen)));
 
-        servicio.reservarFondos("TX-001","ACC-100","ACC-200",new BigDecimal("100.00"));
+        servicio.reservarFondos("TX-001","ACC-100","ACC-200",new BigDecimal("100.00")).await().indefinitely();
 
         assertEquals(new BigDecimal("900.00"), cuentaOrigen.getSaldoDisponible());
         assertEquals(new BigDecimal("100.00"), cuentaOrigen.getSaldoReservado());
@@ -71,12 +75,12 @@ class ServicioContabilidadTest {
 
         Reserva reserva = new Reserva("RES-001", "TX-001", "ACC-100", "ACC-200", new BigDecimal("100.00"));
 
-        when(repositorioReserva.buscarPorIdTransaccion("TX-001")).thenReturn(Optional.of(reserva));
+        when(repositorioReserva.buscarPorIdTransaccion("TX-001")).thenReturn(Uni.createFrom().item(Optional.of(reserva)));
 
-        when(repositorioCuenta.buscarPorId("ACC-100")).thenReturn(Optional.of(origen));
-        when(repositorioCuenta.buscarPorId("ACC-200")).thenReturn(Optional.of(destino));
+        when(repositorioCuenta.buscarPorId("ACC-100")).thenReturn(Uni.createFrom().item(Optional.of(origen)));
+        when(repositorioCuenta.buscarPorId("ACC-200")).thenReturn(Uni.createFrom().item(Optional.of(destino)));
 
-        servicio.confirmarTransaccion("TX-001");
+        servicio.confirmarTransaccion("TX-001").await().indefinitely();
 
         assertEquals(new BigDecimal("900.00"), origen.getSaldoTotal());
         assertEquals(new BigDecimal("0.00"), origen.getSaldoReservado());
@@ -98,10 +102,10 @@ class ServicioContabilidadTest {
 
         Reserva reserva = new Reserva("RES-001","TX-001","ACC-100","ACC-200",new BigDecimal("100.00"));
 
-        when(repositorioReserva.buscarPorIdTransaccion("TX-001")).thenReturn(Optional.of(reserva));
-        when(repositorioCuenta.buscarPorId("ACC-100")).thenReturn(Optional.of(origen));
+        when(repositorioReserva.buscarPorIdTransaccion("TX-001")).thenReturn(Uni.createFrom().item(Optional.of(reserva)));
+        when(repositorioCuenta.buscarPorId("ACC-100")).thenReturn(Uni.createFrom().item(Optional.of(origen)));
 
-        servicio.compensarTransaccion("TX-001");
+        servicio.compensarTransaccion("TX-001").await().indefinitely();
 
         assertEquals(new BigDecimal("1000.00"),origen.getSaldoDisponible());
         assertEquals(new BigDecimal("0.00"),origen.getSaldoReservado());
@@ -114,10 +118,10 @@ class ServicioContabilidadTest {
     //para este test, se introduce una nueva excepcion, que cubre el caso de que la cuenta origen no exista
     @Test
     void deberiaRechazarReservaCuandoCuentaOrigenNoExiste(){
-        when(repositorioCuenta.buscarPorId("ACC-999")).thenReturn(Optional.empty());
+        when(repositorioCuenta.buscarPorId("ACC-999")).thenReturn(Uni.createFrom().item(Optional.empty()));
 
         assertThrows(CuentaNoEncontradaException.class,
-                () -> servicio.reservarFondos("TX-001", "ACC-999", "ACC-200", new BigDecimal("100.00")));
+                () -> servicio.reservarFondos("TX-001", "ACC-999", "ACC-200", new BigDecimal("100.00")).await().indefinitely());
 
         verify(repositorioCuenta, never()).guardar(any());
         verify(repositorioReserva, never()).guardar(any());
@@ -127,10 +131,10 @@ class ServicioContabilidadTest {
     void deberiaNoCrearReservaCuandoNoHayFondosSuficientes() {
         Cuenta cuentaOrigen = new Cuenta("ACC-100", new BigDecimal("50.00"), "COP");
 
-        when(repositorioCuenta.buscarPorId("ACC-100")).thenReturn(Optional.of(cuentaOrigen));
+        when(repositorioCuenta.buscarPorId("ACC-100")).thenReturn(Uni.createFrom().item(Optional.of(cuentaOrigen)));
 
         assertThrows(FondosInsuficientesException.class,
-                () -> servicio.reservarFondos("TX-001", "ACC-100", "ACC-200", new BigDecimal("100.00")));
+                () -> servicio.reservarFondos("TX-001", "ACC-100", "ACC-200", new BigDecimal("100.00")).await().indefinitely());
         assertEquals(new BigDecimal("50.00"),cuentaOrigen.getSaldoDisponible());
         assertEquals(new BigDecimal("0.00"),cuentaOrigen.getSaldoReservado());
 
@@ -142,9 +146,9 @@ class ServicioContabilidadTest {
     //el caso en que la reserva no existe
     @Test
     void deberiaRechazarConfirmacionCuandoTransaccionNoExiste() {
-        when(repositorioReserva.buscarPorIdTransaccion("TX-999")).thenReturn(Optional.empty());
+        when(repositorioReserva.buscarPorIdTransaccion("TX-999")).thenReturn(Uni.createFrom().item(Optional.empty()));
 
-        assertThrows(ReservaNoEncontradaException.class,() -> servicio.confirmarTransaccion("TX-999"));
+        assertThrows(ReservaNoEncontradaException.class,() -> servicio.confirmarTransaccion("TX-999").await().indefinitely());
 
         verify(repositorioCuenta, never()).guardar(any());
         verify(repositorioReserva, never()).guardar(any());
@@ -152,9 +156,9 @@ class ServicioContabilidadTest {
 
     @Test
     void deberiaRechazarCompensacionCuandoTransaccionNoExiste() {
-        when(repositorioReserva.buscarPorIdTransaccion("TX-999")).thenReturn(Optional.empty());
+        when(repositorioReserva.buscarPorIdTransaccion("TX-999")).thenReturn(Uni.createFrom().item(Optional.empty()));
 
-        assertThrows(ReservaNoEncontradaException.class,() -> servicio.compensarTransaccion("TX-999"));
+        assertThrows(ReservaNoEncontradaException.class,() -> servicio.compensarTransaccion("TX-999").await().indefinitely());
 
         verify(repositorioCuenta, never()).guardar(any());
         verify(repositorioReserva, never()).guardar(any());
@@ -168,11 +172,11 @@ class ServicioContabilidadTest {
 
         Reserva reserva = new Reserva("RES-001","TX-001","ACC-100","ACC-200",new BigDecimal("100.00"));
 
-        when(repositorioReserva.buscarPorIdTransaccion("TX-001")).thenReturn(Optional.of(reserva));
-        when(repositorioCuenta.buscarPorId("ACC-100")).thenReturn(Optional.of(origen));
-        when(repositorioCuenta.buscarPorId("ACC-200")).thenReturn(Optional.empty());
+        when(repositorioReserva.buscarPorIdTransaccion("TX-001")).thenReturn(Uni.createFrom().item(Optional.of(reserva)));
+        when(repositorioCuenta.buscarPorId("ACC-100")).thenReturn(Uni.createFrom().item(Optional.of(origen)));
+        when(repositorioCuenta.buscarPorId("ACC-200")).thenReturn(Uni.createFrom().item(Optional.empty()));
 
-        assertThrows(CuentaNoEncontradaException.class, () -> servicio.confirmarTransaccion("TX-001"));
+        assertThrows(CuentaNoEncontradaException.class, () -> servicio.confirmarTransaccion("TX-001").await().indefinitely());
 
         verify(repositorioCuenta, never()).guardar(any());
         verify(repositorioReserva, never()).guardar(any());
