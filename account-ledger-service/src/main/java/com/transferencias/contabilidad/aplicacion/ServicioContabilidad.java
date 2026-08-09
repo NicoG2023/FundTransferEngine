@@ -9,17 +9,23 @@ import com.transferencias.contabilidad.dominio.modelo.Cuenta;
 import com.transferencias.contabilidad.dominio.modelo.Reserva;
 import com.transferencias.contabilidad.dominio.repositorios.RepositorioCuenta;
 import com.transferencias.contabilidad.dominio.repositorios.RepositorioReserva;
+import io.quarkus.hibernate.reactive.panache.common.WithTransaction;
 import io.smallrye.mutiny.Uni;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 
+@ApplicationScoped
 public class ServicioContabilidad {
     private final RepositorioCuenta repositorioCuenta;
     private final RepositorioReserva repositorioReserva;
 
+    @Inject
     public ServicioContabilidad(RepositorioCuenta repositorioCuenta, RepositorioReserva repositorioReserva) {
         this.repositorioCuenta = repositorioCuenta;
         this.repositorioReserva = repositorioReserva;
     }
 
+    @WithTransaction
     public Uni<Void> reservarFondos(String idTransaccion, String cuentaOrigen, String cuentaDestino, BigDecimal monto){
         return buscarCuenta(cuentaOrigen).onItem().transformToUni(cuenta -> {
             cuenta.reservarFondos(monto);
@@ -29,6 +35,7 @@ public class ServicioContabilidad {
         });
     }
 
+    @WithTransaction
     public Uni<Void> confirmarTransaccion(String idTransaccion){
         return buscarReserva(idTransaccion).onItem().transformToUni(reserva -> buscarCuenta(reserva.getCuentaOrigen())
             .onItem().transformToUni(origen -> buscarCuenta(reserva.getCuentaDestino()).onItem().transformToUni(destino -> {
@@ -41,6 +48,7 @@ public class ServicioContabilidad {
             })));
     }
 
+    @WithTransaction
     public Uni<Void> compensarTransaccion(String idTransaccion){
         return buscarReserva(idTransaccion).onItem().transformToUni(reserva ->
             buscarCuenta(reserva.getCuentaOrigen()).onItem().transformToUni(origen -> {

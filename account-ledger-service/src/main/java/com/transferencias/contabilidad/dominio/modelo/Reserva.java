@@ -22,6 +22,15 @@ public class Reserva {
         this.estado = EstadoReserva.RESERVADA;
     }
 
+    public Reserva(String id,String idTransaccion,String cuentaOrigen,String cuentaDestino,BigDecimal monto,EstadoReserva estado) {
+        this.id = id;
+        this.idTransaccion = idTransaccion;
+        this.cuentaOrigen = cuentaOrigen;
+        this.cuentaDestino = cuentaDestino;
+        this.monto = monto;
+        this.estado = estado;
+    }
+
     public void confirmar() {
         if (estado != EstadoReserva.RESERVADA) {
             throw new EstadoReservaInvalidoException("Solo se puede confirmar una reserva activa");
