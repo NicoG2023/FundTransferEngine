@@ -3,6 +3,7 @@ package com.transferencias.contabilidad.dominio.modelo;
 import java.math.BigDecimal;
 
 import com.transferencias.contabilidad.dominio.excepciones.FondosInsuficientesException;
+import com.transferencias.contabilidad.dominio.excepciones.FondosReservadosInsuficientesException;
 
 public class Cuenta {
 
@@ -27,6 +28,27 @@ public class Cuenta {
 
         saldoDisponible = saldoDisponible.subtract(monto);
         saldoReservado = saldoReservado.add(monto);
+    }
+
+    public void liberarFondos(BigDecimal monto) {
+        if(saldoReservado.compareTo(monto)< 0) {
+            throw new FondosReservadosInsuficientesException();
+        }
+        saldoReservado = saldoReservado.subtract(monto);
+        saldoDisponible = saldoDisponible.add(monto);
+    }
+
+    public void confirmarFondos(BigDecimal monto){
+        if(saldoReservado.compareTo(monto) <0) {
+            throw new FondosReservadosInsuficientesException();
+        }
+        saldoReservado = saldoReservado.subtract(monto);
+        saldoTotal = saldoTotal.subtract(monto);
+    }
+
+    public void agregarFondos(BigDecimal monto) {
+        saldoDisponible = saldoDisponible.add(monto);
+        saldoTotal = saldoTotal.add(monto);
     }
 
     public BigDecimal getSaldoDisponible() {
