@@ -1,0 +1,12 @@
+version: v2
+
+modules:
+  - path: contratos-transaccion/src/main/resources/proto
+
+lint:
+  use:
+    - STANDARD
+
+breaking:
+  use:
+    - FILE

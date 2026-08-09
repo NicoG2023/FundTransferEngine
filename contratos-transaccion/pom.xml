@@ -6,8 +6,8 @@
 
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>com.fundtransfer</groupId>
-    <artifactId>transaction-contracts</artifactId>
+    <groupId>com.transferencias</groupId>
+    <artifactId>contratos-transaccion</artifactId>
     <version>1.0.0-SNAPSHOT</version>
 
     <properties>

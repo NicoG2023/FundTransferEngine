@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package transferencias.libro_mayor.v1;
+
+option java_multiple_files = true;
+option java_package = "com.transferencias.contratos.libromayor.v1";
+option java_outer_classname = "ContratoLibroMayorProto";
+
+service LibroMayorService {
+
+  rpc ReserveFunds (ReserveFundsRequest) returns (ReserveFundsResponse);
+
+  rpc ConfirmTransaction (ConfirmTransactionRequest) returns (ConfirmTransactionResponse);
+
+  rpc CompensateTransaction (CompensateTransactionRequest) returns (CompensateTransactionResponse);
+}
+
+message ReserveFundsRequest {
+  string id_transaccion = 1;
+  string cuenta_origen = 2;
+  string cuenta_destino = 3;
+
+  //se manejará como bigdecimal
+  string monto = 4;
+
+  string moneda = 5;
+}
+
+message ReserveFundsResponse {
+  Status estado = 1;
+  string mensaje = 2;
+}
+
+message ConfirmTransactionRequest {
+  string id_transaccion = 1;
+}
+
+message ConfirmTransactionResponse {
+  Status estado = 1;
+  string mensaje = 2;
+}
+
+message CompensateTransactionRequest {
+  string id_transaccion = 1;
+}
+
+message CompensateTransactionResponse {
+  Status estado = 1;
+  string mensaje = 2;
+}
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_RESERVED = 1;
+  STATUS_CONFIRMED = 2;
+  STATUS_COMPENSATED = 3;
+  STATUS_INSUFFICIENT_FUNDS = 4;
+  STATUS_ACCOUNT_NOT_FOUND = 5;
+  STATUS_TRANSACTION_NOT_FOUND = 6;
+}

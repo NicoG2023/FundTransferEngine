@@ -6,8 +6,8 @@
 
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>com.fundtransfer</groupId>
-    <artifactId>FundTransferEngine</artifactId>
+    <groupId>com.transferencias</groupId>
+    <artifactId>motor-transferencias</artifactId>
     <version>1.0.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
