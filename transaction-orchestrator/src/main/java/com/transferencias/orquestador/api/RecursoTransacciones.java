@@ -88,15 +88,10 @@ public class RecursoTransacciones {
     }
 
     @GET
-    @Path("/{id}/events")
+    @Path("/stream")
     @Produces(MediaType.SERVER_SENT_EVENTS)
     @RestStreamElementType(MediaType.APPLICATION_JSON)
-    public Multi<EventoTransaccion> eventos(
-            @PathParam("id") String id
-    ) {
-        Multi<EventoTransaccion> eventosTransaccion =
-                gestorEventos.escuchar(id);
-
-        return eventosTransaccion;
+    public Multi<EventoTransaccion> eventos() {
+        return gestorEventos.escuchar();
     }
 }

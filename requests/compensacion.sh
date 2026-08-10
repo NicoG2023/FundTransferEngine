@@ -13,7 +13,6 @@ echo "1. Forzando fallo de ConfirmTransaction..."
 FALLO_CONFIRMACION=1 docker compose --env-file .env \
     up -d --force-recreate servicio-libro-mayor
 
-
 echo "Esperando gRPC del Ledger..."
 
 for intento in {1..30}; do
@@ -29,7 +28,6 @@ for intento in {1..30}; do
 
     sleep 1
 done
-
 
 echo "2. Reiniciando Orchestrator para limpiar Circuit Breaker..."
 
@@ -49,7 +47,6 @@ for intento in {1..30}; do
 
     sleep 1
 done
-
 
 echo
 echo "3. Ejecutando transferencia que sera compensada..."
@@ -72,7 +69,6 @@ ID_TRANSACCION=$(printf '%s' "$RESPUESTA" \
 ESTADO=$(printf '%s' "$RESPUESTA" \
     | python3 -c 'import json,sys; print(json.load(sys.stdin)["estado"])')
 
-
 echo
 echo "Transaction ID: $ID_TRANSACCION"
 
@@ -80,7 +76,6 @@ if [ "$ESTADO" != "CANCELLED_COMPENSATED" ]; then
     echo "ERROR: se esperaba CANCELLED_COMPENSATED pero se obtuvo $ESTADO"
     exit 1
 fi
-
 
 echo
 echo "4. Intentos reales de ConfirmTransaction recibidos por Ledger..."
@@ -101,14 +96,12 @@ if [ "$INTENTOS_CONFIRMACION" -ne 3 ]; then
     exit 1
 fi
 
-
 echo
 echo "5. Evidencia de Fallback..."
 
 docker compose logs --no-color orquestador-transacciones \
     | grep "Se agotaron los mecanismos de resiliencia para la transaccion $ID_TRANSACCION" \
     || true
-
 
 echo
 echo "6. Estado final en Orchestrator..."
@@ -119,7 +112,6 @@ docker exec bd-transacciones \
         FROM transaccion
         WHERE id = '$ID_TRANSACCION';"
 
-
 echo
 echo "7. Reserva compensada..."
 
@@ -128,7 +120,6 @@ docker exec bd-transacciones \
     -c "SELECT id_transaccion, cuenta_origen, cuenta_destino, monto, estado
         FROM reserva
         WHERE id_transaccion = '$ID_TRANSACCION';"
-
 
 echo
 echo "8. Verificando restauracion de saldos..."
@@ -139,12 +130,8 @@ docker exec bd-transacciones \
         FROM cuenta
         ORDER BY id;"
 
-
 echo
 echo "COMPENSACION OK"
-
-echo "SSE:"
-echo "./requests/sse.sh $ID_TRANSACCION"
 
 echo
 echo "Para volver al modo normal:"
