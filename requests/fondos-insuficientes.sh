@@ -122,5 +122,3 @@ docker exec bd-transacciones \
 
 echo
 echo "FONDOS INSUFICIENTES OK"
-echo "SSE:"
-echo "./requests/sse.sh $ID_TRANSACCION"

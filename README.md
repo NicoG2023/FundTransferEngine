@@ -223,8 +223,10 @@ GET /api/v1/transactions/{id}
 
 ### Eventos SSE
 
+El Orchestrator expone un stream global de eventos transaccionales:
+
 ```http
-GET /api/v1/transactions/{id}/events
+GET /api/v1/transactions/stream
 ```
 
 Ejemplo de Happy Path:
@@ -528,4 +530,4 @@ Esta implementación prioriza una solución clara y reproducible para el ejercic
 
 El perfil `e2e` utiliza recreación del esquema del Ledger para disponer de saldos iniciales deterministas. En un entorno productivo, la evolución del esquema debería gestionarse mediante migraciones versionadas y no mediante `drop-and-create`.
 
-El historial SSE actual pertenece al proceso del Orchestrator. Para un entorno distribuido con múltiples réplicas podría evolucionarse hacia un mecanismo persistente o un broker externo, pero esto se mantiene fuera del alcance actual para evitar complejidad innecesaria.
+El stream SSE actual es un flujo en memoria asociado al proceso del Orchestrator y publica únicamente eventos ocurridos mientras el consumidor está conectado. En un entorno distribuido con múltiples réplicas podría evolucionarse hacia un broker externo o un mecanismo persistente con capacidad de replay, pero esto se mantiene fuera del alcance actual para evitar complejidad innecesaria.

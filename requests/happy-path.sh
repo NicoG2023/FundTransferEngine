@@ -100,5 +100,3 @@ docker exec bd-transacciones \
 
 echo
 echo "HAPPY PATH OK"
-echo "SSE:"
-echo "./requests/sse.sh $ID_TRANSACCION"
