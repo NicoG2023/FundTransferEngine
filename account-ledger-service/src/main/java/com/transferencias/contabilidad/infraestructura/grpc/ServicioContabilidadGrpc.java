@@ -49,6 +49,8 @@ public class ServicioContabilidadGrpc implements LibroMayorService {
 
     @Override
     public Uni<ConfirmTransactionResponse> confirmTransaction(ConfirmTransactionRequest request) {
+        //en este if se simula un fallo temporal para probar reintentos y compensaciones
+        //desde el orquestador.
         if (simuladorFallo.debeFallar()) {
             return Uni.createFrom().failure(io.grpc.Status.UNAVAILABLE.withDescription("Fallo temporal simulado").asRuntimeException());
         }
