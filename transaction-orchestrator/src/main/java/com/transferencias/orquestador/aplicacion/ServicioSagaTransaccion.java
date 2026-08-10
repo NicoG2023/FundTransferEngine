@@ -9,6 +9,7 @@ import com.transferencias.orquestador.dominio.excepciones.ContabilidadNoDisponib
 import com.transferencias.orquestador.dominio.modelo.Transaccion;
 import com.transferencias.orquestador.dominio.repositorios.RepositorioTransaccion;
 import com.transferencias.orquestador.infraestructura.grpc.ClienteContabilidadGrpc;
+import com.transferencias.orquestador.aplicacion.eventos.PublicadorEventosTransaccion;
 
 import io.grpc.StatusRuntimeException;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -19,14 +20,17 @@ public class ServicioSagaTransaccion {
 
     private final RepositorioTransaccion repositorio;
     private final ClienteContabilidadGrpc clienteContabilidad;
+    private final PublicadorEventosTransaccion publicadorEventos;
 
     @Inject
     public ServicioSagaTransaccion(
             RepositorioTransaccion repositorio,
-            ClienteContabilidadGrpc clienteContabilidad) {
+            ClienteContabilidadGrpc clienteContabilidad,
+            PublicadorEventosTransaccion publicadorEventos) {
 
         this.repositorio = repositorio;
         this.clienteContabilidad = clienteContabilidad;
+        this.publicadorEventos = publicadorEventos;
     }
 
     public Transaccion ejecutar(
@@ -48,6 +52,11 @@ public class ServicioSagaTransaccion {
         //primero queda registrada (la transaccion) como pendiente
         repositorio.guardar(transaccion);
 
+        publicadorEventos.publicar(
+                transaccion.getId(),
+                transaccion.getEstado()
+        );
+
         var reserva = clienteContabilidad.reservarFondos(
                 idTransaccion,
                 cuentaOrigen,
@@ -64,6 +73,11 @@ public class ServicioSagaTransaccion {
         transaccion.marcarReservada();
         repositorio.guardar(transaccion);
 
+        publicadorEventos.publicar(
+                transaccion.getId(),
+                transaccion.getEstado()
+        );
+
 
         try {
             var confirmacion =
@@ -76,6 +90,11 @@ public class ServicioSagaTransaccion {
 
             transaccion.completar();
             repositorio.guardar(transaccion);
+
+            publicadorEventos.publicar(
+                    transaccion.getId(),
+                    transaccion.getEstado()
+            );
 
         } catch (StatusRuntimeException | ContabilidadNoDisponibleException error) {
             //si falla la confirmacion por gRPC, se trata de deshacer
@@ -101,5 +120,10 @@ public class ServicioSagaTransaccion {
 
         transaccion.cancelarCompensada();
         repositorio.guardar(transaccion);
+
+        publicadorEventos.publicar(
+                transaccion.getId(),
+                transaccion.getEstado()
+        );
     }
 }

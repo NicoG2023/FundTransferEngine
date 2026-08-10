@@ -6,6 +6,12 @@ import com.transferencias.orquestador.api.dto.SolicitudTransaccion;
 import com.transferencias.orquestador.aplicacion.ServicioSagaTransaccion;
 import com.transferencias.orquestador.dominio.modelo.Transaccion;
 import com.transferencias.orquestador.dominio.repositorios.RepositorioTransaccion;
+import com.transferencias.orquestador.aplicacion.eventos.EventoTransaccion;
+import com.transferencias.orquestador.aplicacion.eventos.GestorEventosTransaccion;
+
+import io.smallrye.mutiny.Multi;
+
+import org.jboss.resteasy.reactive.RestStreamElementType;
 
 import io.smallrye.common.annotation.RunOnVirtualThread;
 import jakarta.inject.Inject;
@@ -26,14 +32,17 @@ public class RecursoTransacciones {
 
     private final ServicioSagaTransaccion servicioSaga;
     private final RepositorioTransaccion repositorio;
+    private final GestorEventosTransaccion gestorEventos;
 
     @Inject
     public RecursoTransacciones(
             ServicioSagaTransaccion servicioSaga,
-            RepositorioTransaccion repositorio
+            RepositorioTransaccion repositorio,
+            GestorEventosTransaccion gestorEventos
     ) {
         this.servicioSaga = servicioSaga;
         this.repositorio = repositorio;
+        this.gestorEventos = gestorEventos;
     }
 
     @POST
@@ -73,5 +82,15 @@ public class RecursoTransacciones {
                                 )
                                 .build()
                 );
+    }
+
+    @GET
+    @Path("/{id}/events")
+    @Produces(MediaType.SERVER_SENT_EVENTS)
+    @RestStreamElementType(MediaType.APPLICATION_JSON)
+    public Multi<EventoTransaccion> eventos(
+            @PathParam("id") String id
+    ) {
+        return gestorEventos.escuchar(id);
     }
 }

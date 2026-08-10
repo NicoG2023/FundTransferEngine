@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.hamcrest.Matchers.containsString;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import io.smallrye.mutiny.Uni;
+import jakarta.ws.rs.core.MediaType;
 
 @QuarkusTest
 class RecursoTransaccionesIntegracionTest {
@@ -77,6 +79,19 @@ class RecursoTransaccionesIntegracionTest {
                 .statusCode(200)
                 .body("id", equalTo(idTransaccion))
                 .body("estado", equalTo("COMPLETED"));
+
+        given()
+                .accept(MediaType.SERVER_SENT_EVENTS)
+                .when()
+                .get(
+                        "/api/v1/transactions/{id}/events",
+                        idTransaccion
+                )
+                .then()
+                .statusCode(200)
+                .body(containsString("PENDING"))
+                .body(containsString("RESERVED"))
+                .body(containsString("COMPLETED"));
     }
 
     @Test
