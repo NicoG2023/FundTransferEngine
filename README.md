@@ -9,35 +9,9 @@ La solución está compuesta por dos microservicios con responsabilidades y mode
 
 ## Arquitectura
 
-```text
-                         CLIENTE
-                            |
-                            | HTTP / SSE
-                            v
-                +-------------------------+
-                | transaction-orchestrator|
-                |-------------------------|
-                | REST API                |
-                | Virtual Threads         |
-                | Saga Orchestrator       |
-                | Fault Tolerance         |
-                | SSE                     |
-                +-----------+-------------+
-                            |
-                            | gRPC
-                            v
-                +-------------------------+
-                | account-ledger-service  |
-                |-------------------------|
-                | Hibernate Reactive      |
-                | Mutiny                  |
-                | Gestión contable        |
-                | Reservas / Compensación |
-                +-----------+-------------+
-                            |
-                            v
-                       PostgreSQL
-```
+<p align="center">
+  <img src="docs/imagenes/arquitectura.png" alt="Arquitectura de FundTransferEngine" width="150">
+</p>
 
 El `transaction-orchestrator` es el único microservicio expuesto al cliente. El `account-ledger-service` se comunica únicamente a través de la red interna de Docker mediante gRPC.
 
@@ -97,25 +71,9 @@ Utiliza **Hibernate Reactive**, **Reactive PostgreSQL** y **Mutiny**, evitando o
 
 La máquina de estados del Orchestrator contempla los siguientes estados:
 
-```text
-                    +----------+
-                    | PENDING  |
-                    +----+-----+
-                         |
-             +-----------+-----------+
-             |                       |
-             v                       v
-        +----------+             +----------+
-        | RESERVED |             | REJECTED |
-        +----+-----+             +----------+
-             |
-       +-----+-----+
-       |           |
-       v           v
-+-----------+  +----------------------+
-| COMPLETED |  | CANCELLED_COMPENSATED|
-+-----------+  +----------------------+
-```
+<p align="center">
+  <img src="docs/imagenes/Estados.png" alt="Estados de una transacción" width="400">
+</p>
 
 ### Happy Path
 
