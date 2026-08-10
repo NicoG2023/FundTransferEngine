@@ -32,6 +32,8 @@ services:
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://bd-transacciones:5432/${BD_ORQUESTADOR}
       QUARKUS_DATASOURCE_USERNAME: ${USUARIO_ORQUESTADOR}
       QUARKUS_DATASOURCE_PASSWORD: ${PASSWORD_ORQUESTADOR}
+      CONTABILIDAD_GRPC_HOST: servicio-libro-mayor
+      CONTABILIDAD_GRPC_PORT: ${GRPC_PORT}
     depends_on:
       bd-transacciones:
         condition: service_healthy

@@ -22,8 +22,18 @@ public class RepositorioTransaccionPostgres
     @Override
     @Transactional
     public void guardar(Transaccion transaccion) {
-        if (findById(transaccion.getId()) == null) {
+        Transaccion existente = findById(transaccion.getId());
+
+        if (existente == null) {
             persist(transaccion);
+            return;
         }
+
+        update(
+                "estado = ?1, fechaActualizacion = ?2 where id = ?3",
+                transaccion.getEstado(),
+                transaccion.getFechaActualizacion(),
+                transaccion.getId()
+        );
     }
 }
