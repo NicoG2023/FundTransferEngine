@@ -43,6 +43,15 @@ public class ServicioContabilidadGrpc implements LibroMayorService {
     public Uni<ReserveFundsResponse> reserveFunds(
             ReserveFundsRequest request
     ) {
+
+        String traceId = InterceptorTraceIdGrpc.obtenerTraceId();
+
+        LOG.infof(
+                "[traceId=%s] ReserveFunds recibido para la transaccion %s",
+                traceId,
+                request.getIdTransaccion()
+        );
+
         BigDecimal monto = new BigDecimal(request.getMonto());
 
         ReserveFundsResponse respuestaReservada =
@@ -82,8 +91,11 @@ public class ServicioContabilidadGrpc implements LibroMayorService {
     ) {
         String idTransaccion = request.getIdTransaccion();
 
+        String traceId = InterceptorTraceIdGrpc.obtenerTraceId();
+
         LOG.infof(
-                "ConfirmTransaction recibido para la transaccion %s",
+                "[traceId=%s] ConfirmTransaction recibido para la transaccion %s",
+                traceId,
                 idTransaccion
         );
 
@@ -127,6 +139,14 @@ public class ServicioContabilidadGrpc implements LibroMayorService {
             CompensateTransactionRequest request
     ) {
         String idTransaccion = request.getIdTransaccion();
+
+        String traceId = InterceptorTraceIdGrpc.obtenerTraceId();
+
+        LOG.infof(
+                "[traceId=%s] CompensateTransaction recibido para la transaccion %s",
+                traceId,
+                idTransaccion
+        );
 
         CompensateTransactionResponse respuestaCompensada =
                 CompensateTransactionResponse.newBuilder()

@@ -39,6 +39,24 @@ public class ServicioSagaTransaccion {
             BigDecimal monto,
             String moneda
     ) {
+        String traceId = UUID.randomUUID().toString();
+
+        return ejecutar(
+                cuentaOrigen,
+                cuentaDestino,
+                monto,
+                moneda,
+                traceId
+        );
+    }
+
+    public Transaccion ejecutar(
+            String cuentaOrigen,
+            String cuentaDestino,
+            BigDecimal monto,
+            String moneda,
+            String traceId
+    ) {
         String idTransaccion = UUID.randomUUID().toString();
 
         Transaccion transaccion = new Transaccion(
@@ -63,7 +81,8 @@ public class ServicioSagaTransaccion {
                 cuentaOrigen,
                 cuentaDestino,
                 monto,
-                moneda
+                moneda,
+                traceId
         );
 
         if (respuestaReserva.getEstado() != Status.STATUS_RESERVED) {
@@ -94,10 +113,10 @@ public class ServicioSagaTransaccion {
 
         try {
             var respuestaConfirmacion =
-                    clienteContabilidad.confirmarTransaccion(idTransaccion);
+                    clienteContabilidad.confirmarTransaccion(idTransaccion, traceId);
 
             if (respuestaConfirmacion.getEstado() != Status.STATUS_CONFIRMED) {
-                compensar(transaccion);
+                compensar(transaccion, traceId);
                 return transaccion;
             }
 
@@ -111,18 +130,18 @@ public class ServicioSagaTransaccion {
 
         } catch (StatusRuntimeException | ContabilidadNoDisponibleException error) {
             // Si la confirmacion falla, intentamos dejar la operacion compensada
-            compensar(transaccion);
+            compensar(transaccion, traceId);
         }
 
         return transaccion;
     }
 
 
-    private void compensar(Transaccion transaccion) {
+    private void compensar(Transaccion transaccion, String traceId) {
         String idTransaccion = transaccion.getId();
 
         var respuestaCompensacion =
-                clienteContabilidad.compensarTransaccion(idTransaccion);
+                clienteContabilidad.compensarTransaccion(idTransaccion, traceId);
 
         if (respuestaCompensacion.getEstado() != Status.STATUS_COMPENSATED) {
             String mensaje = "No fue posible compensar la transaccion "
