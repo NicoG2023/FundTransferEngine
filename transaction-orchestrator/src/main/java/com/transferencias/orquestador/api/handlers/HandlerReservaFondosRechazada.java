@@ -1,6 +1,6 @@
 package com.transferencias.orquestador.api.handlers;
 
-import com.transferencias.orquestador.api.dto.RespuestaError;
+import com.transferencias.orquestador.api.dto.RespuestaErrorTransaccion;
 import com.transferencias.orquestador.dominio.excepciones.ReservaFondosRechazadaException;
 
 import jakarta.ws.rs.core.Response;
@@ -13,10 +13,12 @@ public class HandlerReservaFondosRechazada
 
     @Override
     public Response toResponse(ReservaFondosRechazadaException error) {
-        RespuestaError respuesta = new RespuestaError(
-                "RESERVA_RECHAZADA",
-                error.getMessage()
-        );
+        RespuestaErrorTransaccion respuesta =
+                new RespuestaErrorTransaccion(
+                        "RESERVA_RECHAZADA",
+                        error.getMessage(),
+                        error.getIdTransaccion()
+                );
 
         return Response.status(422)
                 .entity(respuesta)

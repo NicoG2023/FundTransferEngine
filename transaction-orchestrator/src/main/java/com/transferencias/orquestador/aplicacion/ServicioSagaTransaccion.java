@@ -77,7 +77,10 @@ public class ServicioSagaTransaccion {
                     transaccion.getEstado()
             );
 
-            throw new ReservaFondosRechazadaException(estadoReserva);
+            throw new ReservaFondosRechazadaException(
+                    idTransaccion,
+                    estadoReserva
+            );
         }
 
 
