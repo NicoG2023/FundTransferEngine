@@ -13,6 +13,7 @@ import com.transferencias.contratos.libromayor.v1.ConfirmTransactionRequest;
 import com.transferencias.contratos.libromayor.v1.LibroMayorService;
 import com.transferencias.contratos.libromayor.v1.ReserveFundsRequest;
 import com.transferencias.contratos.libromayor.v1.Status;
+
 import io.quarkus.grpc.GrpcClient;
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.quarkus.test.junit.QuarkusTest;
@@ -36,14 +37,26 @@ class ServicioContabilidadGrpcIntegracionTest {
         String cuentaOrigen = "ACC-GRPC-100";
         String cuentaDestino = "ACC-GRPC-200";
 
-        Cuenta origen = new Cuenta(cuentaOrigen,new BigDecimal("1000.00"),"COP");
-        Cuenta destino = new Cuenta(cuentaDestino,new BigDecimal("500.00"),"COP");
-
-        asserter.execute(() ->
-                Panache.withTransaction(() ->repositorioCuenta.guardar(origen).chain(() -> repositorioCuenta.guardar(destino)))
+        Cuenta origen = new Cuenta(
+                cuentaOrigen,
+                new BigDecimal("1000.00"),
+                "COP"
         );
 
-        ReserveFundsRequest reservaRequest =
+        Cuenta destino = new Cuenta(
+                cuentaDestino,
+                new BigDecimal("500.00"),
+                "COP"
+        );
+
+        asserter.execute(() ->
+                Panache.withTransaction(() ->
+                        repositorioCuenta.guardar(origen)
+                                .chain(() -> repositorioCuenta.guardar(destino))
+                )
+        );
+
+        ReserveFundsRequest solicitudReserva =
                 ReserveFundsRequest.newBuilder()
                         .setIdTransaccion(idTransaccion)
                         .setCuentaOrigen(cuentaOrigen)
@@ -52,15 +65,26 @@ class ServicioContabilidadGrpcIntegracionTest {
                         .setMoneda("COP")
                         .build();
 
-        asserter.assertThat(() -> cliente.reserveFunds(reservaRequest),
-                respuesta -> assertEquals(Status.STATUS_RESERVED,respuesta.getEstado())
+        asserter.assertThat(
+                () -> cliente.reserveFunds(solicitudReserva),
+                respuesta -> assertEquals(
+                        Status.STATUS_RESERVED,
+                        respuesta.getEstado()
+                )
         );
 
-        ConfirmTransactionRequest confirmacionRequest =
-                ConfirmTransactionRequest.newBuilder().setIdTransaccion(idTransaccion).build();
 
-        asserter.assertThat(() -> cliente.confirmTransaction(confirmacionRequest),
-                respuesta -> assertEquals(Status.STATUS_CONFIRMED,respuesta.getEstado())
+        ConfirmTransactionRequest solicitudConfirmacion =
+                ConfirmTransactionRequest.newBuilder()
+                        .setIdTransaccion(idTransaccion)
+                        .build();
+
+        asserter.assertThat(
+                () -> cliente.confirmTransaction(solicitudConfirmacion),
+                respuesta -> assertEquals(
+                        Status.STATUS_CONFIRMED,
+                        respuesta.getEstado()
+                )
         );
     }
 
@@ -68,17 +92,30 @@ class ServicioContabilidadGrpcIntegracionTest {
     @RunOnVertxContext
     void deberiaCompensarTransferenciaPorGrpc(UniAsserter asserter) {
         String idTransaccion = "TX-GRPC-002";
+
         String cuentaOrigen = "ACC-GRPC-300";
         String cuentaDestino = "ACC-GRPC-400";
 
-        Cuenta origen = new Cuenta(cuentaOrigen,new BigDecimal("1000.00"),"COP");
-        Cuenta destino = new Cuenta(cuentaDestino,new BigDecimal("500.00"),"COP");
-
-        asserter.execute(() ->
-                Panache.withTransaction(() ->repositorioCuenta.guardar(origen).chain(() -> repositorioCuenta.guardar(destino)))
+        Cuenta origen = new Cuenta(
+                cuentaOrigen,
+                new BigDecimal("1000.00"),
+                "COP"
         );
 
-        ReserveFundsRequest reservaRequest =
+        Cuenta destino = new Cuenta(
+                cuentaDestino,
+                new BigDecimal("500.00"),
+                "COP"
+        );
+
+        asserter.execute(() ->
+                Panache.withTransaction(() ->
+                        repositorioCuenta.guardar(origen)
+                                .chain(() -> repositorioCuenta.guardar(destino))
+                )
+        );
+
+        ReserveFundsRequest solicitudReserva =
                 ReserveFundsRequest.newBuilder()
                         .setIdTransaccion(idTransaccion)
                         .setCuentaOrigen(cuentaOrigen)
@@ -87,15 +124,26 @@ class ServicioContabilidadGrpcIntegracionTest {
                         .setMoneda("COP")
                         .build();
 
-        asserter.assertThat(() -> cliente.reserveFunds(reservaRequest),
-                respuesta -> assertEquals(Status.STATUS_RESERVED,respuesta.getEstado())
+        asserter.assertThat(
+                () -> cliente.reserveFunds(solicitudReserva),
+                respuesta -> assertEquals(
+                        Status.STATUS_RESERVED,
+                        respuesta.getEstado()
+                )
         );
 
-        CompensateTransactionRequest compensacionRequest =
-                CompensateTransactionRequest.newBuilder().setIdTransaccion(idTransaccion).build();
 
-        asserter.assertThat(() -> cliente.compensateTransaction(compensacionRequest),
-                respuesta -> assertEquals(Status.STATUS_COMPENSATED,respuesta.getEstado())
+        CompensateTransactionRequest solicitudCompensacion =
+                CompensateTransactionRequest.newBuilder()
+                        .setIdTransaccion(idTransaccion)
+                        .build();
+
+        asserter.assertThat(
+                () -> cliente.compensateTransaction(solicitudCompensacion),
+                respuesta -> assertEquals(
+                        Status.STATUS_COMPENSATED,
+                        respuesta.getEstado()
+                )
         );
     }
 }

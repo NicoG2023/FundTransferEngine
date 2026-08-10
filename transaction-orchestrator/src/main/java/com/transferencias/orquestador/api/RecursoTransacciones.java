@@ -4,10 +4,15 @@ import com.transferencias.orquestador.api.dto.RespuestaError;
 import com.transferencias.orquestador.api.dto.RespuestaTransaccion;
 import com.transferencias.orquestador.api.dto.SolicitudTransaccion;
 import com.transferencias.orquestador.aplicacion.ServicioSagaTransaccion;
+import com.transferencias.orquestador.aplicacion.eventos.EventoTransaccion;
+import com.transferencias.orquestador.aplicacion.eventos.GestorEventosTransaccion;
 import com.transferencias.orquestador.dominio.modelo.Transaccion;
 import com.transferencias.orquestador.dominio.repositorios.RepositorioTransaccion;
 
+import org.jboss.resteasy.reactive.RestStreamElementType;
+
 import io.smallrye.common.annotation.RunOnVirtualThread;
+import io.smallrye.mutiny.Multi;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.Consumes;
@@ -26,30 +31,34 @@ public class RecursoTransacciones {
 
     private final ServicioSagaTransaccion servicioSaga;
     private final RepositorioTransaccion repositorio;
+    private final GestorEventosTransaccion gestorEventos;
 
     @Inject
     public RecursoTransacciones(
             ServicioSagaTransaccion servicioSaga,
-            RepositorioTransaccion repositorio
+            RepositorioTransaccion repositorio,
+            GestorEventosTransaccion gestorEventos
     ) {
         this.servicioSaga = servicioSaga;
         this.repositorio = repositorio;
+        this.gestorEventos = gestorEventos;
     }
 
     @POST
     @RunOnVirtualThread
     public Response crear(@Valid SolicitudTransaccion solicitud) {
-        Transaccion transaccion = servicioSaga.ejecutar(
+        Transaccion nuevaTransaccion = servicioSaga.ejecutar(
                 solicitud.cuentaOrigen(),
                 solicitud.cuentaDestino(),
                 solicitud.monto(),
                 solicitud.moneda()
         );
 
+        RespuestaTransaccion respuesta =
+                RespuestaTransaccion.desdeDominio(nuevaTransaccion);
+
         return Response.status(Response.Status.CREATED)
-                .entity(
-                        RespuestaTransaccion.desdeDominio(transaccion)
-                )
+                .entity(respuesta)
                 .build();
     }
 
@@ -57,21 +66,37 @@ public class RecursoTransacciones {
     @Path("/{id}")
     @RunOnVirtualThread
     public Response buscarPorId(@PathParam("id") String id) {
-        return repositorio.buscarPorId(id)
-                .map(transaccion ->
-                        Response.ok(
-                                RespuestaTransaccion.desdeDominio(transaccion)
-                        ).build()
-                )
-                .orElseGet(() ->
-                        Response.status(Response.Status.NOT_FOUND)
-                                .entity(
-                                        new RespuestaError(
-                                                "TRANSACCION_NO_ENCONTRADA",
-                                                "No existe la transaccion " + id
-                                        )
-                                )
-                                .build()
-                );
+        var transaccionEncontrada = repositorio.buscarPorId(id);
+
+        if (transaccionEncontrada.isPresent()) {
+            Transaccion transaccion = transaccionEncontrada.get();
+
+            RespuestaTransaccion respuesta =
+                    RespuestaTransaccion.desdeDominio(transaccion);
+
+            return Response.ok(respuesta).build();
+        }
+
+        RespuestaError error = new RespuestaError(
+                "TRANSACCION_NO_ENCONTRADA",
+                "No existe la transaccion " + id
+        );
+
+        return Response.status(Response.Status.NOT_FOUND)
+                .entity(error)
+                .build();
+    }
+
+    @GET
+    @Path("/{id}/events")
+    @Produces(MediaType.SERVER_SENT_EVENTS)
+    @RestStreamElementType(MediaType.APPLICATION_JSON)
+    public Multi<EventoTransaccion> eventos(
+            @PathParam("id") String id
+    ) {
+        Multi<EventoTransaccion> eventosTransaccion =
+                gestorEventos.escuchar(id);
+
+        return eventosTransaccion;
     }
 }

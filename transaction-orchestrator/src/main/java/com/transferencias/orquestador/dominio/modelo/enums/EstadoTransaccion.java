@@ -4,5 +4,6 @@ public enum EstadoTransaccion {
     PENDING,
     RESERVED,
     COMPLETED,
-    CANCELLED_COMPENSATED
+    CANCELLED_COMPENSATED,
+    REJECTED
 }

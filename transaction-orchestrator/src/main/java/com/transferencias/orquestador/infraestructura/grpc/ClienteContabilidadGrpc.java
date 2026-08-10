@@ -36,13 +36,13 @@ public class ClienteContabilidadGrpc {
     private static final Logger LOG =
             Logger.getLogger(ClienteContabilidadGrpc.class);
 
-    private final LibroMayorService cliente;
+    private final LibroMayorService servicioContabilidad;
 
     @Inject
     public ClienteContabilidadGrpc(
-            @GrpcClient("contabilidad") LibroMayorService cliente
+            @GrpcClient("contabilidad") LibroMayorService servicioContabilidad
     ) {
-        this.cliente = cliente;
+        this.servicioContabilidad = servicioContabilidad;
     }
 
     public ReserveFundsResponse reservarFondos(
@@ -52,19 +52,18 @@ public class ClienteContabilidadGrpc {
             BigDecimal monto,
             String moneda
     ) {
-        ReserveFundsRequest solicitud = ReserveFundsRequest.newBuilder()
-                .setIdTransaccion(idTransaccion)
-                .setCuentaOrigen(cuentaOrigen)
-                .setCuentaDestino(cuentaDestino)
-                .setMonto(monto.toPlainString())
-                .setMoneda(moneda)
-                .build();
+        ReserveFundsRequest peticionReserva =
+                ReserveFundsRequest.newBuilder()
+                        .setIdTransaccion(idTransaccion)
+                        .setCuentaOrigen(cuentaOrigen)
+                        .setCuentaDestino(cuentaDestino)
+                        .setMonto(monto.toPlainString())
+                        .setMoneda(moneda)
+                        .build();
 
-        ReserveFundsResponse respuesta = cliente.reserveFunds(solicitud)
+        return servicioContabilidad.reserveFunds(peticionReserva)
                 .await()
                 .indefinitely();
-
-        return respuesta;
     }
 
 
@@ -78,7 +77,10 @@ public class ClienteContabilidadGrpc {
                     TimeoutException.class
             }
     )
-    @Timeout(value = 1500, unit = ChronoUnit.MILLIS)
+    @Timeout(
+            value = 1500,
+            unit = ChronoUnit.MILLIS
+    )
     @CircuitBreaker(
             requestVolumeThreshold = 4,
             failureRatio = 0.5,
@@ -103,20 +105,21 @@ public class ClienteContabilidadGrpc {
     public ConfirmTransactionResponse confirmarTransaccion(
             String idTransaccion
     ) {
-        ConfirmTransactionRequest solicitud =
+        ConfirmTransactionRequest peticionConfirmacion =
                 ConfirmTransactionRequest.newBuilder()
                         .setIdTransaccion(idTransaccion)
                         .build();
 
         try {
-            return cliente.confirmTransaction(solicitud)
-                    .await()
-                    .indefinitely();
+            ConfirmTransactionResponse respuesta =
+                    servicioContabilidad.confirmTransaction(peticionConfirmacion)
+                            .await()
+                            .indefinitely();
+
+            return respuesta;
 
         } catch (StatusRuntimeException error) {
-            boolean falloTemporal = esFalloTransitorio(error);
-
-            if (falloTemporal) {
+            if (esFalloTransitorio(error)) {
                 throw new FalloTransitorioContabilidadException(
                         "Fallo temporal al confirmar la transaccion",
                         error
@@ -130,13 +133,17 @@ public class ClienteContabilidadGrpc {
     public CompensateTransactionResponse compensarTransaccion(
             String idTransaccion
     ) {
-        CompensateTransactionRequest solicitud =
+        CompensateTransactionRequest peticion =
                 CompensateTransactionRequest.newBuilder()
                         .setIdTransaccion(idTransaccion)
                         .build();
 
-        return cliente.compensateTransaction(solicitud)
-                .await().indefinitely();
+        CompensateTransactionResponse respuesta =
+                servicioContabilidad.compensateTransaction(peticion)
+                        .await()
+                        .indefinitely();
+
+        return respuesta;
     }
 
 
@@ -148,19 +155,23 @@ public class ClienteContabilidadGrpc {
                 idTransaccion
         );
 
-        String mensaje = "No fue posible confirmar la transaccion "
-                + idTransaccion;
+        String mensajeError =
+                "No fue posible confirmar la transaccion " + idTransaccion;
 
-        throw new ContabilidadNoDisponibleException(mensaje);
+        throw new ContabilidadNoDisponibleException(mensajeError);
     }
 
     private boolean esFalloTransitorio(StatusRuntimeException error) {
-        Status.Code codigo = error.getStatus().getCode();
+        Status.Code codigoGrpc = error.getStatus().getCode();
 
-        if (codigo == Status.Code.UNAVAILABLE) {
+        if (codigoGrpc == Status.Code.UNAVAILABLE) {
             return true;
         }
 
-        return codigo == Status.Code.DEADLINE_EXCEEDED;
+        if (codigoGrpc == Status.Code.DEADLINE_EXCEEDED) {
+            return true;
+        }
+
+        return false;
     }
 }

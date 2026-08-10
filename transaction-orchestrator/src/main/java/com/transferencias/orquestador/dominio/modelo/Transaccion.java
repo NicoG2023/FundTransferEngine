@@ -73,6 +73,17 @@ public class Transaccion {
         actualizarFecha();
     }
 
+    public void rechazar() {
+        if (estado != EstadoTransaccion.PENDING) {
+            throw new IllegalStateException(
+                    "Solo una transaccion pendiente puede ser rechazada"
+            );
+        }
+
+        estado = EstadoTransaccion.REJECTED;
+        actualizarFecha();
+    }
+
     public void completar() {
         if (estado != EstadoTransaccion.RESERVED) {
             throw new IllegalStateException("Solo una transaccion reservada puede completarse");

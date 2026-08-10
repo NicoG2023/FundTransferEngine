@@ -25,8 +25,10 @@ class RepositorioTransaccionPostgresTest {
     @Test
     @Transactional
     void deberiaGuardarBuscarYActualizarTransaccion() {
+        String idTransaccion = "TX-PERSISTENCIA-001";
+
         Transaccion transaccion = new Transaccion(
-                "TX-PERSISTENCIA-001",
+                idTransaccion,
                 "ACC-100",
                 "ACC-200",
                 new BigDecimal("100.00"),
@@ -35,33 +37,36 @@ class RepositorioTransaccionPostgresTest {
 
         repositorio.guardar(transaccion);
 
+
         Optional<Transaccion> resultado =
-                repositorio.buscarPorId("TX-PERSISTENCIA-001");
+                repositorio.buscarPorId(idTransaccion);
 
         assertTrue(resultado.isPresent());
 
-        Transaccion guardada = resultado.get();
+        Transaccion transaccionGuardada = resultado.get();
 
         assertEquals(
                 EstadoTransaccion.PENDING,
-                guardada.getEstado()
+                transaccionGuardada.getEstado()
         );
 
-        guardada.marcarReservada();
 
-        Transaccion actualizada = repositorio
-                .buscarPorId("TX-PERSISTENCIA-001")
+        transaccionGuardada.marcarReservada();
+
+        Transaccion reservada = repositorio
+                .buscarPorId(idTransaccion)
                 .orElseThrow();
 
         assertEquals(
                 EstadoTransaccion.RESERVED,
-                actualizada.getEstado()
+                reservada.getEstado()
         );
 
-        actualizada.completar();
+
+        reservada.completar();
 
         Transaccion completada = repositorio
-                .buscarPorId("TX-PERSISTENCIA-001")
+                .buscarPorId(idTransaccion)
                 .orElseThrow();
 
         assertEquals(
