@@ -319,23 +319,269 @@ El Ledger no publica su interfaz gRPC al host. La comunicación se realiza inter
 servicio-libro-mayor:9000
 ```
 
-## Health Checks
+## Preparación Cloud-Native
 
-### Orchestrator
+La solución incluye configuración orientada a un despliegue posterior en Kubernetes, como **AWS EKS**, manteniendo separados los aspectos de configuración, salud, recursos y observabilidad distribuida.
 
-Readiness:
+### Kubernetes
+
+El archivo:
+
+```text
+k8s-manifests.yaml
+```
+
+contiene manifiestos de ejemplo para desplegar los dos microservicios.
+
+Se definen:
+
+* `Deployment` para `orquestador-transacciones`;
+* `Service` para `orquestador-transacciones`;
+* `Deployment` para `servicio-libro-mayor`;
+* `Service` interno para `servicio-libro-mayor`;
+* `ConfigMap` para configuración compartida;
+* `Secret` de ejemplo para credenciales de base de datos.
+
+El Ledger mantiene su comunicación gRPC interna mediante un `Service` de tipo `ClusterIP`, por lo que no se expone directamente fuera del clúster.
+
+La comunicación mantiene el mismo modelo utilizado en Docker Compose:
+
+```text
+Cliente externo
+      |
+      | HTTP
+      v
+orquestador-transacciones
+      |
+      | gRPC :9000
+      v
+servicio-libro-mayor
+      |
+      v
+PostgreSQL
+```
+
+Las imágenes especificadas en los manifiestos son referencias de ejemplo:
+
+```text
+fund-transfer-engine/orquestador-transacciones:latest
+fund-transfer-engine/servicio-libro-mayor:latest
+```
+
+En un despliegue real estas imágenes podrían publicarse en un registry como Amazon ECR y ser consumidas posteriormente por EKS.
+
+### Health Checks
+
+Ambos microservicios utilizan **SmallRye Health** y exponen los endpoints nativos de Quarkus:
+
+```text
+/q/health/live
+/q/health/ready
+```
+
+Los manifiestos Kubernetes configuran estos endpoints como `livenessProbe` y `readinessProbe`.
+
+`livenessProbe` permite detectar si el proceso dejó de funcionar correctamente y debe ser reiniciado.
+
+`readinessProbe` determina si la instancia está preparada para recibir tráfico.
+
+Configuración utilizada:
+
+```yaml
+livenessProbe:
+  httpGet:
+    path: /q/health/live
+    port: http
+  initialDelaySeconds: 10
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /q/health/ready
+    port: http
+  initialDelaySeconds: 10
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+```
+
+Con Docker Compose, los endpoints del Orchestrator pueden comprobarse manualmente:
 
 ```bash
 curl http://localhost:8080/q/health/ready
-```
-
-Liveness:
-
-```bash
 curl http://localhost:8080/q/health/live
 ```
 
-El Ledger también utiliza SmallRye Health, pero sus endpoints permanecen disponibles únicamente dentro de la red interna de contenedores.
+El Ledger también dispone de estos endpoints, pero permanece accesible únicamente dentro de la red interna.
+
+### Resources Requests & Limits
+
+Los Deployments establecen recursos explícitos para evitar que un contenedor pueda consumir recursos del nodo de forma ilimitada y para proporcionar información al scheduler de Kubernetes.
+
+Configuración utilizada por cada microservicio:
+
+```yaml
+resources:
+  requests:
+    cpu: 250m
+    memory: 256Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+```
+
+Los `requests` representan los recursos utilizados por Kubernetes para planificar el Pod, mientras que los `limits` establecen el máximo permitido para el contenedor.
+
+Estos valores son una configuración inicial de referencia y deberían ajustarse en un entorno productivo a partir de métricas reales de carga y consumo.
+
+### Observabilidad distribuida
+
+Para correlacionar una transferencia durante su recorrido entre los microservicios se implementó propagación de un identificador de traza mediante `X-Trace-Id`.
+
+El flujo es:
+
+```text
+Cliente
+  |
+  | HTTP
+  | X-Trace-Id
+  v
+transaction-orchestrator
+  |
+  | metadata gRPC
+  | x-trace-id
+  v
+account-ledger-service
+```
+
+Cuando el cliente envía:
+
+```http
+X-Trace-Id: prueba-observabilidad-001
+```
+
+el Orchestrator reutiliza ese identificador durante el procesamiento de la Saga.
+
+Si el cliente no proporciona el header, el Orchestrator genera automáticamente un UUID que se utiliza como identificador de correlación.
+
+El `traceId` también se incluye en la respuesta HTTP:
+
+```http
+X-Trace-Id: prueba-observabilidad-001
+```
+
+Esto permite que un consumidor pueda relacionar una respuesta con los logs generados durante su procesamiento.
+
+#### Propagación HTTP → Saga
+
+El recurso REST obtiene el `X-Trace-Id` entrante y lo pasa al servicio encargado de ejecutar la Saga.
+
+De esta forma, las operaciones asociadas a una misma transferencia mantienen el identificador durante estados como:
+
+```text
+PENDING
+→ RESERVED
+→ COMPLETED
+```
+
+o durante un flujo de compensación:
+
+```text
+PENDING
+→ RESERVED
+→ fallo de confirmación
+→ compensación
+→ CANCELLED_COMPENSATED
+```
+
+#### Propagación Saga → gRPC
+
+Antes de realizar una llamada al Ledger, el Orchestrator almacena temporalmente el identificador utilizando el contexto gRPC.
+
+`ContextoTraceIdGrpcCliente` mantiene el identificador correspondiente a la operación actual y `InterceptorTraceIdGrpcCliente` lo incorpora a la metadata de la llamada:
+
+```text
+x-trace-id
+```
+
+Esto mantiene la propagación como una preocupación transversal y evita acoplar el contrato Protocol Buffers a detalles de observabilidad.
+
+No es necesario agregar `traceId` a los mensajes `.proto`.
+
+#### Recepción en el Ledger
+
+El `account-ledger-service` utiliza un interceptor gRPC para leer:
+
+```text
+x-trace-id
+```
+
+de la metadata recibida.
+
+El identificador queda disponible durante la ejecución de operaciones como:
+
+```text
+ReserveFunds
+ConfirmTransaction
+CompensateTransaction
+```
+
+y es incluido en los logs del servicio.
+
+Esto permite observar una misma operación distribuida, por ejemplo:
+
+```text
+transaction-orchestrator:
+[traceId=prueba-observabilidad-001] Enviando ReserveFunds...
+[traceId=prueba-observabilidad-001] Enviando ConfirmTransaction...
+
+account-ledger-service:
+[traceId=prueba-observabilidad-001] ReserveFunds recibido...
+[traceId=prueba-observabilidad-001] ConfirmTransaction recibido...
+```
+
+El mismo identificador puede seguirse desde la petición HTTP inicial hasta las operaciones internas realizadas por el Ledger.
+
+### Validación de trazabilidad
+
+La propagación puede comprobarse enviando explícitamente un identificador:
+
+```bash
+curl -i \
+  -X POST http://localhost:8080/api/v1/transactions \
+  -H "Content-Type: application/json" \
+  -H "X-Trace-Id: prueba-observabilidad-001" \
+  -d '{
+    "cuentaOrigen": "ACC-100",
+    "cuentaDestino": "ACC-200",
+    "monto": 100.00,
+    "moneda": "COP"
+  }'
+```
+
+Después pueden consultarse los logs de ambos servicios:
+
+```bash
+docker compose logs orquestador-transacciones
+docker compose logs servicio-libro-mayor
+```
+
+En ambos debe aparecer:
+
+```text
+traceId=prueba-observabilidad-001
+```
+
+También puede omitirse `X-Trace-Id` en la petición. En ese caso el Orchestrator genera el identificador y lo devuelve en el header de respuesta.
+
+### Alcance de observabilidad
+
+Para el alcance actual se implementó un identificador de correlación propagado explícitamente entre HTTP y gRPC, suficiente para seguir una transferencia entre los dos microservicios.
+
+En un entorno productivo esta estrategia podría evolucionar hacia una plataforma completa de observabilidad distribuida basada en **OpenTelemetry**, utilizando trazas estándar, un collector y una plataforma de visualización, sin modificar la lógica de negocio de la Saga.
+
 
 ## Pruebas automatizadas
 

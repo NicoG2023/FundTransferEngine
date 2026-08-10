@@ -1,0 +1,235 @@
+# Configuracion compartida
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fund-transfer-config
+data:
+  BD_ORQUESTADOR: bd_orquestador
+  BD_LIBRO_MAYOR: bd_libro_mayor
+  GRPC_PORT: "9000"
+
+---
+
+apiVersion: v1
+kind: Secret
+metadata:
+  name: fund-transfer-secret
+type: Opaque
+stringData:
+  USUARIO_ORQUESTADOR: orquestador
+  PASSWORD_ORQUESTADOR: cambiar-en-entorno-real
+  USUARIO_LIBRO_MAYOR: libro_mayor
+  PASSWORD_LIBRO_MAYOR: cambiar-en-entorno-real
+
+
+# Orquestador de transacciones
+---
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orquestador-transacciones
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: orquestador-transacciones
+
+  template:
+    metadata:
+      labels:
+        app: orquestador-transacciones
+
+    spec:
+      containers:
+        - name: orquestador-transacciones
+          # Esta imagen se cambia por la publicada en el registry real
+          image: fund-transfer-engine/orquestador-transacciones:latest
+
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+
+          env:
+            - name: QUARKUS_DATASOURCE_DB_KIND
+              value: postgresql
+
+            - name: QUARKUS_DATASOURCE_JDBC_URL
+              value: jdbc:postgresql://postgresql:5432/bd_orquestador
+
+            - name: QUARKUS_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: fund-transfer-secret
+                  key: USUARIO_ORQUESTADOR
+
+            - name: QUARKUS_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: fund-transfer-secret
+                  key: PASSWORD_ORQUESTADOR
+
+            - name: QUARKUS_HIBERNATE_ORM_SCHEMA_MANAGEMENT_STRATEGY
+              value: update
+
+            - name: CONTABILIDAD_GRPC_HOST
+              value: servicio-libro-mayor
+
+            - name: CONTABILIDAD_GRPC_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: fund-transfer-config
+                  key: GRPC_PORT
+
+          livenessProbe:
+            httpGet:
+              path: /q/health/live
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          readinessProbe:
+            httpGet:
+              path: /q/health/ready
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: orquestador-transacciones
+spec:
+  type: ClusterIP
+
+  selector:
+    app: orquestador-transacciones
+
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
+
+
+# Servicio de libro mayor
+---
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: servicio-libro-mayor
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: servicio-libro-mayor
+
+  template:
+    metadata:
+      labels:
+        app: servicio-libro-mayor
+
+    spec:
+      containers:
+        - name: servicio-libro-mayor
+          # Igual que arriba, esta imagen despues puede venir de ECR u otro registry
+          image: fund-transfer-engine/servicio-libro-mayor:latest
+
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+
+            - name: grpc
+              containerPort: 9000
+              protocol: TCP
+
+          env:
+            - name: QUARKUS_DATASOURCE_REACTIVE_URL
+              value: postgresql://postgresql:5432/bd_libro_mayor
+
+            - name: QUARKUS_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: fund-transfer-secret
+                  key: USUARIO_LIBRO_MAYOR
+
+            - name: QUARKUS_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: fund-transfer-secret
+                  key: PASSWORD_LIBRO_MAYOR
+
+            - name: QUARKUS_HIBERNATE_ORM_SCHEMA_MANAGEMENT_STRATEGY
+              value: update
+
+            - name: QUARKUS_GRPC_SERVER_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: fund-transfer-config
+                  key: GRPC_PORT
+
+            - name: CONTABILIDAD_FALLO_CONFIRMACION
+              value: "0"
+
+          livenessProbe:
+            httpGet:
+              path: /q/health/live
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          readinessProbe:
+            httpGet:
+              path: /q/health/ready
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: servicio-libro-mayor
+spec:
+  type: ClusterIP
+
+  selector:
+    app: servicio-libro-mayor
+
+  ports:
+    - name: grpc
+      port: 9000
+      targetPort: grpc
+      protocol: TCP

@@ -22,6 +22,7 @@ import com.transferencias.contratos.libromayor.v1.ReserveFundsRequest;
 import com.transferencias.contratos.libromayor.v1.ReserveFundsResponse;
 import com.transferencias.orquestador.dominio.excepciones.ContabilidadNoDisponibleException;
 import com.transferencias.orquestador.dominio.excepciones.FalloTransitorioContabilidadException;
+import com.transferencias.orquestador.infraestructura.observabilidad.ContextoTraceIdGrpcCliente;
 
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
@@ -36,13 +37,13 @@ public class ClienteContabilidadGrpc {
     private static final Logger LOG =
             Logger.getLogger(ClienteContabilidadGrpc.class);
 
-    private final LibroMayorService servicioContabilidad;
+    private final LibroMayorService clienteContabilidad;
 
     @Inject
     public ClienteContabilidadGrpc(
-            @GrpcClient("contabilidad") LibroMayorService servicioContabilidad
+            @GrpcClient("contabilidad") LibroMayorService clienteContabilidad
     ) {
-        this.servicioContabilidad = servicioContabilidad;
+        this.clienteContabilidad = clienteContabilidad;
     }
 
     public ReserveFundsResponse reservarFondos(
@@ -50,9 +51,10 @@ public class ClienteContabilidadGrpc {
             String cuentaOrigen,
             String cuentaDestino,
             BigDecimal monto,
-            String moneda
+            String moneda,
+            String traceId
     ) {
-        ReserveFundsRequest peticionReserva =
+        ReserveFundsRequest solicitudReserva =
                 ReserveFundsRequest.newBuilder()
                         .setIdTransaccion(idTransaccion)
                         .setCuentaOrigen(cuentaOrigen)
@@ -61,9 +63,18 @@ public class ClienteContabilidadGrpc {
                         .setMoneda(moneda)
                         .build();
 
-        return servicioContabilidad.reserveFunds(peticionReserva)
-                .await()
-                .indefinitely();
+        LOG.infof(
+                "[traceId=%s] Enviando ReserveFunds para la transaccion %s",
+                traceId,
+                idTransaccion
+        );
+
+        return ContextoTraceIdGrpcCliente.ejecutar(
+                traceId,
+                () -> clienteContabilidad.reserveFunds(solicitudReserva)
+                        .await()
+                        .indefinitely()
+        );
     }
 
 
@@ -103,18 +114,29 @@ public class ClienteContabilidadGrpc {
             }
     )
     public ConfirmTransactionResponse confirmarTransaccion(
-            String idTransaccion
+            String idTransaccion,
+            String traceId
     ) {
-        ConfirmTransactionRequest peticionConfirmacion =
+        ConfirmTransactionRequest solicitudConfirmacion =
                 ConfirmTransactionRequest.newBuilder()
                         .setIdTransaccion(idTransaccion)
                         .build();
 
+        LOG.infof(
+                "[traceId=%s] Enviando ConfirmTransaction para la transaccion %s",
+                traceId,
+                idTransaccion
+        );
+
         try {
             ConfirmTransactionResponse respuesta =
-                    servicioContabilidad.confirmTransaction(peticionConfirmacion)
-                            .await()
-                            .indefinitely();
+                    ContextoTraceIdGrpcCliente.ejecutar(
+                            traceId,
+                            () -> clienteContabilidad
+                                    .confirmTransaction(solicitudConfirmacion)
+                                    .await()
+                                    .indefinitely()
+                    );
 
             return respuesta;
 
@@ -131,44 +153,54 @@ public class ClienteContabilidadGrpc {
     }
 
     public CompensateTransactionResponse compensarTransaccion(
-            String idTransaccion
+            String idTransaccion,
+            String traceId
     ) {
-        CompensateTransactionRequest peticion =
+        CompensateTransactionRequest solicitudCompensacion =
                 CompensateTransactionRequest.newBuilder()
                         .setIdTransaccion(idTransaccion)
                         .build();
 
-        CompensateTransactionResponse respuesta =
-                servicioContabilidad.compensateTransaction(peticion)
-                        .await()
-                        .indefinitely();
+        LOG.infof(
+                "[traceId=%s] Enviando CompensateTransaction para la transaccion %s",
+                traceId,
+                idTransaccion
+        );
 
-        return respuesta;
+        return ContextoTraceIdGrpcCliente.ejecutar(
+                traceId,
+                () -> clienteContabilidad
+                        .compensateTransaction(solicitudCompensacion)
+                        .await()
+                        .indefinitely()
+        );
     }
 
 
     public ConfirmTransactionResponse fallbackConfirmarTransaccion(
-            String idTransaccion
+            String idTransaccion,
+            String traceId
     ) {
         LOG.errorf(
-                "Se agotaron los mecanismos de resiliencia para la transaccion %s",
+                "[traceId=%s] Se agotaron los mecanismos de resiliencia para la transaccion %s",
+                traceId,
                 idTransaccion
         );
 
-        String mensajeError =
+        String mensaje =
                 "No fue posible confirmar la transaccion " + idTransaccion;
 
-        throw new ContabilidadNoDisponibleException(mensajeError);
+        throw new ContabilidadNoDisponibleException(mensaje);
     }
 
     private boolean esFalloTransitorio(StatusRuntimeException error) {
-        Status.Code codigoGrpc = error.getStatus().getCode();
+        Status.Code codigo = error.getStatus().getCode();
 
-        if (codigoGrpc == Status.Code.UNAVAILABLE) {
+        if (codigo == Status.Code.UNAVAILABLE) {
             return true;
         }
 
-        if (codigoGrpc == Status.Code.DEADLINE_EXCEEDED) {
+        if (codigo == Status.Code.DEADLINE_EXCEEDED) {
             return true;
         }
 
