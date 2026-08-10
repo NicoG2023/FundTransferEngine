@@ -3,15 +3,13 @@ package com.transferencias.orquestador.aplicacion;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.times;
 
 import java.math.BigDecimal;
+
 import org.junit.jupiter.api.BeforeEach;
-
-import io.smallrye.faulttolerance.api.CircuitBreakerMaintenance;
-
 import org.junit.jupiter.api.Test;
 
 import com.transferencias.contratos.libromayor.v1.CompensateTransactionResponse;
@@ -26,6 +24,7 @@ import com.transferencias.orquestador.dominio.repositorios.RepositorioTransaccio
 import io.quarkus.grpc.GrpcClient;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
+import io.smallrye.faulttolerance.api.CircuitBreakerMaintenance;
 import io.smallrye.mutiny.Uni;
 import jakarta.inject.Inject;
 
@@ -52,28 +51,29 @@ class ServicioSagaTransaccionIntegracionTest {
 
     @Test
     void deberiaCompletarTransaccionCuandoLaSagaEsExitosa() {
+        ReserveFundsResponse reservaAceptada =
+                ReserveFundsResponse.newBuilder()
+                        .setEstado(Status.STATUS_RESERVED)
+                        .build();
+
         when(clienteGrpc.reserveFunds(any()))
-                .thenReturn(
-                        Uni.createFrom().item(
-                                ReserveFundsResponse.newBuilder()
-                                        .setEstado(Status.STATUS_RESERVED)
-                                        .build()
-                        )
-                );
+                .thenReturn(Uni.createFrom().item(reservaAceptada));
+
+
+        ConfirmTransactionResponse confirmacionAceptada =
+                ConfirmTransactionResponse.newBuilder()
+                        .setEstado(Status.STATUS_CONFIRMED)
+                        .build();
 
         when(clienteGrpc.confirmTransaction(any()))
-                .thenReturn(
-                        Uni.createFrom().item(
-                                ConfirmTransactionResponse.newBuilder()
-                                        .setEstado(Status.STATUS_CONFIRMED)
-                                        .build()
-                        )
-                );
+                .thenReturn(Uni.createFrom().item(confirmacionAceptada));
+
+        BigDecimal monto = new BigDecimal("100.00");
 
         Transaccion transaccion = servicioSaga.ejecutar(
                 "ACC-100",
                 "ACC-200",
-                new BigDecimal("100.00"),
+                monto,
                 "COP"
         );
 
@@ -82,13 +82,14 @@ class ServicioSagaTransaccionIntegracionTest {
                 transaccion.getEstado()
         );
 
-        Transaccion guardada = repositorio
+
+        Transaccion transaccionGuardada = repositorio
                 .buscarPorId(transaccion.getId())
                 .orElseThrow();
 
         assertEquals(
                 EstadoTransaccion.COMPLETED,
-                guardada.getEstado()
+                transaccionGuardada.getEstado()
         );
 
         verify(clienteGrpc, never())
@@ -97,32 +98,32 @@ class ServicioSagaTransaccionIntegracionTest {
 
     @Test
     void deberiaCompensarCuandoFallaLaConfirmacion() {
+        ReserveFundsResponse reservaAceptada =
+                ReserveFundsResponse.newBuilder()
+                        .setEstado(Status.STATUS_RESERVED)
+                        .build();
+
         when(clienteGrpc.reserveFunds(any()))
-                .thenReturn(
-                        Uni.createFrom().item(
-                                ReserveFundsResponse.newBuilder()
-                                        .setEstado(Status.STATUS_RESERVED)
-                                        .build()
-                        )
-                );
+                .thenReturn(Uni.createFrom().item(reservaAceptada));
+
+
+        var falloTemporal = io.grpc.Status.UNAVAILABLE
+                .withDescription("Fallo temporal")
+                .asRuntimeException();
 
         when(clienteGrpc.confirmTransaction(any()))
                 .thenReturn(
-                        Uni.createFrom().failure(
-                                io.grpc.Status.UNAVAILABLE
-                                        .withDescription("Fallo temporal")
-                                        .asRuntimeException()
-                        )
+                        Uni.createFrom().failure(falloTemporal)
                 );
 
+        CompensateTransactionResponse compensacionAceptada =
+                CompensateTransactionResponse.newBuilder()
+                        .setEstado(Status.STATUS_COMPENSATED)
+                        .build();
+
         when(clienteGrpc.compensateTransaction(any()))
-                .thenReturn(
-                        Uni.createFrom().item(
-                                CompensateTransactionResponse.newBuilder()
-                                        .setEstado(Status.STATUS_COMPENSATED)
-                                        .build()
-                        )
-                );
+                .thenReturn(Uni.createFrom().item(compensacionAceptada));
+
 
         Transaccion transaccion = servicioSaga.ejecutar(
                 "ACC-100",
@@ -136,17 +137,20 @@ class ServicioSagaTransaccionIntegracionTest {
                 transaccion.getEstado()
         );
 
-        Transaccion guardada = repositorio
+        Transaccion transaccionGuardada = repositorio
                 .buscarPorId(transaccion.getId())
                 .orElseThrow();
 
         assertEquals(
                 EstadoTransaccion.CANCELLED_COMPENSATED,
-                guardada.getEstado()
+                transaccionGuardada.getEstado()
         );
+
 
         verify(clienteGrpc)
                 .compensateTransaction(any());
+
+        // Se intenta una vez y luego se hacen los dos reintentos configurados
         verify(clienteGrpc, times(3))
                 .confirmTransaction(any());
     }

@@ -16,15 +16,19 @@ public class RepositorioTransaccionPostgres
 
     @Override
     public Optional<Transaccion> buscarPorId(String id) {
-        return Optional.ofNullable(findById(id));
+        Transaccion transaccion = findById(id);
+
+        return Optional.ofNullable(transaccion);
     }
 
     @Override
     @Transactional
     public void guardar(Transaccion transaccion) {
-        Transaccion existente = findById(transaccion.getId());
+        String idTransaccion = transaccion.getId();
 
-        if (existente == null) {
+        Transaccion transaccionGuardada = findById(idTransaccion);
+
+        if (transaccionGuardada == null) {
             persist(transaccion);
             return;
         }
@@ -33,7 +37,7 @@ public class RepositorioTransaccionPostgres
                 "estado = ?1, fechaActualizacion = ?2 where id = ?3",
                 transaccion.getEstado(),
                 transaccion.getFechaActualizacion(),
-                transaccion.getId()
+                idTransaccion
         );
     }
 }

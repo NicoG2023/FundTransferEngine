@@ -19,19 +19,24 @@ public class GestorEventosTransaccion {
     private final Map<String, List<EventoTransaccion>> historiales =
             new ConcurrentHashMap<>();
 
-    private final Map<String, BroadcastProcessor<EventoTransaccion>>
-            flujos = new ConcurrentHashMap<>();
+    private final Map<String, BroadcastProcessor<EventoTransaccion>> flujos =
+            new ConcurrentHashMap<>();
 
     @Incoming("eventos-transaccion")
     public void recibir(EventoTransaccion evento) {
-        historiales.computeIfAbsent(
-                evento.idTransaccion(),
-                id -> new ArrayList<>()
-        ).add(evento);
+        String idTransaccion = evento.idTransaccion();
+
+        List<EventoTransaccion> historial =
+                historiales.computeIfAbsent(
+                        idTransaccion,
+                        id -> new ArrayList<>()
+                );
+
+        historial.add(evento);
 
         BroadcastProcessor<EventoTransaccion> flujo =
                 flujos.computeIfAbsent(
-                        evento.idTransaccion(),
+                        idTransaccion,
                         id -> BroadcastProcessor.create()
                 );
 
@@ -39,24 +44,24 @@ public class GestorEventosTransaccion {
 
         if (esEstadoFinal(evento.estado())) {
             flujo.onComplete();
-            flujos.remove(evento.idTransaccion());
+            flujos.remove(idTransaccion);
         }
     }
 
-    public Multi<EventoTransaccion> escuchar(
-            String idTransaccion
-    ) {
+    public Multi<EventoTransaccion> escuchar(String idTransaccion) {
         List<EventoTransaccion> historial =
                 historiales.getOrDefault(
                         idTransaccion,
                         List.of()
                 );
 
-        List<EventoTransaccion> copia =
+        // Se copia para no trabajar directamente sobre el historial guardado
+        List<EventoTransaccion> eventosGuardados =
                 new ArrayList<>(historial);
 
-        if (tieneEstadoFinal(copia)) {
-            return Multi.createFrom().iterable(copia);
+        if (tieneEstadoFinal(eventosGuardados)) {
+            return Multi.createFrom()
+                    .iterable(eventosGuardados);
         }
 
         BroadcastProcessor<EventoTransaccion> flujo =
@@ -65,30 +70,36 @@ public class GestorEventosTransaccion {
                         id -> BroadcastProcessor.create()
                 );
 
+        Multi<EventoTransaccion> eventosAnteriores =
+                Multi.createFrom().iterable(eventosGuardados);
+
         return Multi.createBy()
                 .concatenating()
                 .streams(
-                        Multi.createFrom().iterable(copia),
+                        eventosAnteriores,
                         flujo
                 );
     }
 
-    private boolean tieneEstadoFinal(
-            List<EventoTransaccion> eventos
-    ) {
-        return eventos.stream()
-                .anyMatch(
-                        evento -> esEstadoFinal(
-                                evento.estado()
-                        )
-                );
+    private boolean tieneEstadoFinal(List<EventoTransaccion> eventos) {
+        for (EventoTransaccion evento : eventos) {
+            if (esEstadoFinal(evento.estado())) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
-    private boolean esEstadoFinal(
-            EstadoTransaccion estado
-    ) {
-        return estado == EstadoTransaccion.COMPLETED
-                || estado
-                == EstadoTransaccion.CANCELLED_COMPENSATED;
+    private boolean esEstadoFinal(EstadoTransaccion estado) {
+        if (estado == EstadoTransaccion.COMPLETED) {
+            return true;
+        }
+
+        if (estado == EstadoTransaccion.CANCELLED_COMPENSATED) {
+            return true;
+        }
+
+        return estado == EstadoTransaccion.REJECTED;
     }
 }

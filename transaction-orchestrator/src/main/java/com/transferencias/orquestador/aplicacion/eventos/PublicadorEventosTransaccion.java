@@ -13,26 +13,28 @@ import jakarta.inject.Inject;
 @ApplicationScoped
 public class PublicadorEventosTransaccion {
 
-    private final MutinyEmitter<EventoTransaccion> emisor;
+    private final MutinyEmitter<EventoTransaccion> emisorEventos;
 
     @Inject
     public PublicadorEventosTransaccion(
             @Channel("eventos-transaccion")
-            MutinyEmitter<EventoTransaccion> emisor
+            MutinyEmitter<EventoTransaccion> emisorEventos
     ) {
-        this.emisor = emisor;
+        this.emisorEventos = emisorEventos;
     }
 
     public void publicar(
             String idTransaccion,
             EstadoTransaccion estado
     ) {
+        LocalDateTime fechaEvento = LocalDateTime.now();
+
         EventoTransaccion evento = new EventoTransaccion(
                 idTransaccion,
                 estado,
-                LocalDateTime.now()
+                fechaEvento
         );
 
-        emisor.sendAndAwait(evento);
+        emisorEventos.sendAndAwait(evento);
     }
 }

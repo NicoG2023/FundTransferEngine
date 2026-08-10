@@ -4,12 +4,12 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 import com.transferencias.contratos.libromayor.v1.Status;
-import com.transferencias.orquestador.dominio.excepciones.ReservaFondosRechazadaException;
+import com.transferencias.orquestador.aplicacion.eventos.PublicadorEventosTransaccion;
 import com.transferencias.orquestador.dominio.excepciones.ContabilidadNoDisponibleException;
+import com.transferencias.orquestador.dominio.excepciones.ReservaFondosRechazadaException;
 import com.transferencias.orquestador.dominio.modelo.Transaccion;
 import com.transferencias.orquestador.dominio.repositorios.RepositorioTransaccion;
 import com.transferencias.orquestador.infraestructura.grpc.ClienteContabilidadGrpc;
-import com.transferencias.orquestador.aplicacion.eventos.PublicadorEventosTransaccion;
 
 import io.grpc.StatusRuntimeException;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -26,8 +26,8 @@ public class ServicioSagaTransaccion {
     public ServicioSagaTransaccion(
             RepositorioTransaccion repositorio,
             ClienteContabilidadGrpc clienteContabilidad,
-            PublicadorEventosTransaccion publicadorEventos) {
-
+            PublicadorEventosTransaccion publicadorEventos
+    ) {
         this.repositorio = repositorio;
         this.clienteContabilidad = clienteContabilidad;
         this.publicadorEventos = publicadorEventos;
@@ -37,8 +37,8 @@ public class ServicioSagaTransaccion {
             String cuentaOrigen,
             String cuentaDestino,
             BigDecimal monto,
-            String moneda) {
-
+            String moneda
+    ) {
         String idTransaccion = UUID.randomUUID().toString();
 
         Transaccion transaccion = new Transaccion(
@@ -49,15 +49,16 @@ public class ServicioSagaTransaccion {
                 moneda
         );
 
-        //primero queda registrada (la transaccion) como pendiente
+        // Primero se registra como pendiente
         repositorio.guardar(transaccion);
 
         publicadorEventos.publicar(
-                transaccion.getId(),
+                idTransaccion,
                 transaccion.getEstado()
         );
 
-        var reserva = clienteContabilidad.reservarFondos(
+
+        var respuestaReserva = clienteContabilidad.reservarFondos(
                 idTransaccion,
                 cuentaOrigen,
                 cuentaDestino,
@@ -65,25 +66,34 @@ public class ServicioSagaTransaccion {
                 moneda
         );
 
-        if (reserva.getEstado() != Status.STATUS_RESERVED) {
-            String estadoReserva = reserva.getEstado().name();
+        if (respuestaReserva.getEstado() != Status.STATUS_RESERVED) {
+            String estadoReserva = respuestaReserva.getEstado().name();
+
+            transaccion.rechazar();
+            repositorio.guardar(transaccion);
+
+            publicadorEventos.publicar(
+                    idTransaccion,
+                    transaccion.getEstado()
+            );
+
             throw new ReservaFondosRechazadaException(estadoReserva);
         }
+
 
         transaccion.marcarReservada();
         repositorio.guardar(transaccion);
 
         publicadorEventos.publicar(
-                transaccion.getId(),
+                idTransaccion,
                 transaccion.getEstado()
         );
 
-
         try {
-            var confirmacion =
+            var respuestaConfirmacion =
                     clienteContabilidad.confirmarTransaccion(idTransaccion);
 
-            if (confirmacion.getEstado() != Status.STATUS_CONFIRMED) {
+            if (respuestaConfirmacion.getEstado() != Status.STATUS_CONFIRMED) {
                 compensar(transaccion);
                 return transaccion;
             }
@@ -92,12 +102,12 @@ public class ServicioSagaTransaccion {
             repositorio.guardar(transaccion);
 
             publicadorEventos.publicar(
-                    transaccion.getId(),
+                    idTransaccion,
                     transaccion.getEstado()
             );
 
         } catch (StatusRuntimeException | ContabilidadNoDisponibleException error) {
-            //si falla la confirmacion por gRPC, se trata de deshacer
+            // Si la confirmacion falla, intentamos dejar la operacion compensada
             compensar(transaccion);
         }
 
@@ -106,23 +116,23 @@ public class ServicioSagaTransaccion {
 
 
     private void compensar(Transaccion transaccion) {
-
         String idTransaccion = transaccion.getId();
 
-        var compensacion =
+        var respuestaCompensacion =
                 clienteContabilidad.compensarTransaccion(idTransaccion);
 
-        if (compensacion.getEstado() != Status.STATUS_COMPENSATED) {
-            throw new IllegalStateException(
-                    "No fue posible compensar la transaccion " + idTransaccion
-            );
+        if (respuestaCompensacion.getEstado() != Status.STATUS_COMPENSATED) {
+            String mensaje = "No fue posible compensar la transaccion "
+                    + idTransaccion;
+
+            throw new IllegalStateException(mensaje);
         }
 
         transaccion.cancelarCompensada();
         repositorio.guardar(transaccion);
 
         publicadorEventos.publicar(
-                transaccion.getId(),
+                idTransaccion,
                 transaccion.getEstado()
         );
     }

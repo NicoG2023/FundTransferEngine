@@ -1,10 +1,10 @@
 package com.transferencias.orquestador.api;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
-import static org.hamcrest.Matchers.containsString;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,26 +30,26 @@ class RecursoTransaccionesIntegracionTest {
 
     @BeforeEach
     void prepararGrpc() {
-        ReserveFundsResponse respuestaReserva = ReserveFundsResponse.newBuilder()
-                .setEstado(Status.STATUS_RESERVED)
-                .build();
+        ReserveFundsResponse reservaCorrecta =
+                ReserveFundsResponse.newBuilder()
+                        .setEstado(Status.STATUS_RESERVED)
+                        .build();
 
         when(clienteGrpc.reserveFunds(any()))
-                .thenReturn(Uni.createFrom().item(respuestaReserva));
+                .thenReturn(Uni.createFrom().item(reservaCorrecta));
 
-
-        ConfirmTransactionResponse respuestaConfirmacion =
+        ConfirmTransactionResponse confirmacionCorrecta =
                 ConfirmTransactionResponse.newBuilder()
                         .setEstado(Status.STATUS_CONFIRMED)
                         .build();
 
         when(clienteGrpc.confirmTransaction(any()))
-                .thenReturn(Uni.createFrom().item(respuestaConfirmacion));
+                .thenReturn(Uni.createFrom().item(confirmacionCorrecta));
     }
 
     @Test
     void deberiaCrearYConsultarTransaccion() {
-        String cuerpoPeticion = """
+        String solicitud = """
                 {
                   "cuentaOrigen": "ACC-100",
                   "cuentaDestino": "ACC-200",
@@ -60,7 +60,7 @@ class RecursoTransaccionesIntegracionTest {
 
         String idTransaccion = given()
                 .contentType(ContentType.JSON)
-                .body(cuerpoPeticion)
+                .body(solicitud)
                 .when()
                 .post("/api/v1/transactions")
                 .then()
@@ -72,6 +72,7 @@ class RecursoTransaccionesIntegracionTest {
                 .extract()
                 .path("id");
 
+
         given()
                 .when()
                 .get("/api/v1/transactions/{id}", idTransaccion)
@@ -80,13 +81,12 @@ class RecursoTransaccionesIntegracionTest {
                 .body("id", equalTo(idTransaccion))
                 .body("estado", equalTo("COMPLETED"));
 
+
+        // También comprobamos que se hayan publicado los estados de la transaccion
         given()
                 .accept(MediaType.SERVER_SENT_EVENTS)
                 .when()
-                .get(
-                        "/api/v1/transactions/{id}/events",
-                        idTransaccion
-                )
+                .get("/api/v1/transactions/{id}/events", idTransaccion)
                 .then()
                 .statusCode(200)
                 .body(containsString("PENDING"))
@@ -96,16 +96,16 @@ class RecursoTransaccionesIntegracionTest {
 
     @Test
     void deberiaRechazarTransaccionCuandoNoHayFondos() {
-        ReserveFundsResponse respuestaSinFondos =
+        ReserveFundsResponse reservaRechazada =
                 ReserveFundsResponse.newBuilder()
                         .setEstado(Status.STATUS_INSUFFICIENT_FUNDS)
                         .build();
 
-        //para este caso se cambia solamente la respuesta de la reserva
+        // En este test la reserva responde distinto al comportamiento normal
         when(clienteGrpc.reserveFunds(any()))
-                .thenReturn(Uni.createFrom().item(respuestaSinFondos));
+                .thenReturn(Uni.createFrom().item(reservaRechazada));
 
-        String cuerpoPeticion = """
+        String solicitud = """
                 {
                   "cuentaOrigen": "ACC-100",
                   "cuentaDestino": "ACC-200",
@@ -116,7 +116,7 @@ class RecursoTransaccionesIntegracionTest {
 
         given()
                 .contentType(ContentType.JSON)
-                .body(cuerpoPeticion)
+                .body(solicitud)
                 .when()
                 .post("/api/v1/transactions")
                 .then()
