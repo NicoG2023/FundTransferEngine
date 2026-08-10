@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.transferencias.contratos.libromayor.v1.Status;
 import com.transferencias.orquestador.dominio.excepciones.ReservaFondosRechazadaException;
+import com.transferencias.orquestador.dominio.excepciones.ContabilidadNoDisponibleException;
 import com.transferencias.orquestador.dominio.modelo.Transaccion;
 import com.transferencias.orquestador.dominio.repositorios.RepositorioTransaccion;
 import com.transferencias.orquestador.infraestructura.grpc.ClienteContabilidadGrpc;
@@ -76,7 +77,7 @@ public class ServicioSagaTransaccion {
             transaccion.completar();
             repositorio.guardar(transaccion);
 
-        } catch (StatusRuntimeException error) {
+        } catch (StatusRuntimeException | ContabilidadNoDisponibleException error) {
             //si falla la confirmacion por gRPC, se trata de deshacer
             compensar(transaccion);
         }

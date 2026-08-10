@@ -5,8 +5,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.times;
 
 import java.math.BigDecimal;
+import org.junit.jupiter.api.BeforeEach;
+
+import io.smallrye.faulttolerance.api.CircuitBreakerMaintenance;
 
 import org.junit.jupiter.api.Test;
 
@@ -34,9 +38,17 @@ class ServicioSagaTransaccionIntegracionTest {
     @Inject
     RepositorioTransaccion repositorio;
 
+    @Inject
+    CircuitBreakerMaintenance circuitBreakerMaintenance;
+
     @InjectMock
     @GrpcClient("contabilidad")
     LibroMayorService clienteGrpc;
+
+    @BeforeEach
+    void reiniciarCircuitBreaker() {
+        circuitBreakerMaintenance.reset("confirmar-transaccion");
+    }
 
     @Test
     void deberiaCompletarTransaccionCuandoLaSagaEsExitosa() {
@@ -135,5 +147,7 @@ class ServicioSagaTransaccionIntegracionTest {
 
         verify(clienteGrpc)
                 .compensateTransaction(any());
+        verify(clienteGrpc, times(3))
+                .confirmTransaction(any());
     }
 }
