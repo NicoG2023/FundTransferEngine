@@ -60,4 +60,28 @@ class RepositorioCuentaPostgresTest {
                 }
         );
     }
+
+    //este test valida que las cuentas iniciales se hayan cargado correctamente con el script de datos iniciales
+    @Test
+    @RunOnVertxContext
+    @TestReactiveTransaction
+    void deberiaTenerLasCuentasIniciales(UniAsserter asserter) {
+
+        asserter.assertThat(() -> repositorio.buscarPorId("ACC-100"),
+                resultado -> {
+                    assertTrue(resultado.isPresent());
+                    Cuenta cuenta = resultado.get();
+                    assertEquals(new BigDecimal("1000.00"),cuenta.getSaldoDisponible());
+                    assertEquals(new BigDecimal("0.00"),cuenta.getSaldoReservado());
+                }
+        );
+        asserter.assertThat(() -> repositorio.buscarPorId("ACC-200"),
+                resultado -> {
+                    assertTrue(resultado.isPresent());
+                    Cuenta cuenta = resultado.get();
+                    assertEquals(new BigDecimal("500.00"),cuenta.getSaldoDisponible());
+                    assertEquals(new BigDecimal("0.00"),cuenta.getSaldoReservado());
+                }
+        );
+    }
 }
