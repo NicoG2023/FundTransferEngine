@@ -10,7 +10,7 @@ La solución está compuesta por dos microservicios con responsabilidades y mode
 ## Arquitectura
 
 <p align="center">
-  <img src="docs/imagenes/arquitectura.png" alt="Arquitectura de FundTransferEngine" width="150">
+  <img src="docs/imagenes/arquitectura.png" alt="Arquitectura de FundTransferEngine" width="300">
 </p>
 
 El `transaction-orchestrator` es el único microservicio expuesto al cliente. El `account-ledger-service` se comunica únicamente a través de la red interna de Docker mediante gRPC.
@@ -24,8 +24,14 @@ FundTransferEngine/
 ├── account-ledger-service/
 ├── docker/
 │   └── postgres/
+├── docs/
+│   └── imagenes/
+│       ├── arquitectura.png
+│       ├── Estados.png
+│       └── InterfazGrafica.png
 ├── requests/
 ├── docker-compose.yml
+├── k8s-manifests.yaml
 ├── .env.example
 ├── pom.xml
 ├── mvnw
@@ -270,6 +276,18 @@ El Orchestrator queda disponible en:
 ```text
 http://localhost:8080
 ```
+
+El cliente web incluido en el entorno Docker queda disponible en:
+
+```text
+http://localhost:5173
+```
+
+Desde esta interfaz se pueden crear transferencias, consultar transacciones y visualizar el estado de la conexión SSE.
+
+<p align="center">
+  <img src="docs/imagenes/InterfazGrafica.png" alt="Interfaz gráfica de FundTransferEngine" width="900">
+</p>
 
 El Ledger no publica su interfaz gRPC al host. La comunicación se realiza internamente mediante:
 
