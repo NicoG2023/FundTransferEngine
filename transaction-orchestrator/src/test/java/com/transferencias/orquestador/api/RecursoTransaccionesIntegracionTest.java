@@ -1,0 +1,111 @@
+package com.transferencias.orquestador.api;
+
+import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.equalTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import com.transferencias.contratos.libromayor.v1.ConfirmTransactionResponse;
+import com.transferencias.contratos.libromayor.v1.LibroMayorService;
+import com.transferencias.contratos.libromayor.v1.ReserveFundsResponse;
+import com.transferencias.contratos.libromayor.v1.Status;
+
+import io.quarkus.grpc.GrpcClient;
+import io.quarkus.test.InjectMock;
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.http.ContentType;
+import io.smallrye.mutiny.Uni;
+
+@QuarkusTest
+class RecursoTransaccionesIntegracionTest {
+
+    @InjectMock
+    @GrpcClient("contabilidad")
+    LibroMayorService clienteGrpc;
+
+    @BeforeEach
+    void prepararGrpc() {
+        ReserveFundsResponse respuestaReserva = ReserveFundsResponse.newBuilder()
+                .setEstado(Status.STATUS_RESERVED)
+                .build();
+
+        when(clienteGrpc.reserveFunds(any()))
+                .thenReturn(Uni.createFrom().item(respuestaReserva));
+
+
+        ConfirmTransactionResponse respuestaConfirmacion =
+                ConfirmTransactionResponse.newBuilder()
+                        .setEstado(Status.STATUS_CONFIRMED)
+                        .build();
+
+        when(clienteGrpc.confirmTransaction(any()))
+                .thenReturn(Uni.createFrom().item(respuestaConfirmacion));
+    }
+
+    @Test
+    void deberiaCrearYConsultarTransaccion() {
+        String cuerpoPeticion = """
+                {
+                  "cuentaOrigen": "ACC-100",
+                  "cuentaDestino": "ACC-200",
+                  "monto": 100.00,
+                  "moneda": "COP"
+                }
+                """;
+
+        String idTransaccion = given()
+                .contentType(ContentType.JSON)
+                .body(cuerpoPeticion)
+                .when()
+                .post("/api/v1/transactions")
+                .then()
+                .statusCode(201)
+                .body("cuentaOrigen", equalTo("ACC-100"))
+                .body("cuentaDestino", equalTo("ACC-200"))
+                .body("moneda", equalTo("COP"))
+                .body("estado", equalTo("COMPLETED"))
+                .extract()
+                .path("id");
+
+        given()
+                .when()
+                .get("/api/v1/transactions/{id}", idTransaccion)
+                .then()
+                .statusCode(200)
+                .body("id", equalTo(idTransaccion))
+                .body("estado", equalTo("COMPLETED"));
+    }
+
+    @Test
+    void deberiaRechazarTransaccionCuandoNoHayFondos() {
+        ReserveFundsResponse respuestaSinFondos =
+                ReserveFundsResponse.newBuilder()
+                        .setEstado(Status.STATUS_INSUFFICIENT_FUNDS)
+                        .build();
+
+        //para este caso se cambia solamente la respuesta de la reserva
+        when(clienteGrpc.reserveFunds(any()))
+                .thenReturn(Uni.createFrom().item(respuestaSinFondos));
+
+        String cuerpoPeticion = """
+                {
+                  "cuentaOrigen": "ACC-100",
+                  "cuentaDestino": "ACC-200",
+                  "monto": 5000.00,
+                  "moneda": "COP"
+                }
+                """;
+
+        given()
+                .contentType(ContentType.JSON)
+                .body(cuerpoPeticion)
+                .when()
+                .post("/api/v1/transactions")
+                .then()
+                .statusCode(422)
+                .body("codigo", equalTo("RESERVA_RECHAZADA"));
+    }
+}
